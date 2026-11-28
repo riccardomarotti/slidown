@@ -12,7 +12,16 @@ pub struct Rendered {
 }
 
 fn valid_reveal(path: &Path) -> bool {
-    path.join("dist/reveal.js").is_file() && path.join("dist/reveal.css").is_file()
+    [
+        "dist/reveal.js",
+        "dist/reveal.css",
+        "dist/reset.css",
+        "dist/plugin/notes.js",
+        "dist/plugin/search.js",
+        "dist/plugin/zoom.js",
+    ]
+    .iter()
+    .all(|asset| path.join(asset).is_file())
 }
 
 pub fn reveal_dir() -> Result<PathBuf, String> {
@@ -21,7 +30,7 @@ pub fn reveal_dir() -> Result<PathBuf, String> {
         return if valid_reveal(&path) {
             path.canonicalize().map_err(|e| e.to_string())
         } else {
-            Err(format!("SLIDOWN_REVEAL_DIR does not contain Reveal.js: {}", path.display()))
+            Err(format!("SLIDOWN_REVEAL_DIR does not contain Reveal.js 6 assets: {}", path.display()))
         };
     }
     let mut candidates = Vec::new();
@@ -38,7 +47,7 @@ pub fn reveal_dir() -> Result<PathBuf, String> {
     candidates
         .into_iter()
         .find(|path| valid_reveal(path))
-        .ok_or_else(|| "Reveal.js assets not found. Run git submodule update --init --recursive or set SLIDOWN_REVEAL_DIR.".into())
+        .ok_or_else(|| "Reveal.js 6 assets not found. Run git submodule sync --recursive && git submodule update --init --recursive, or set SLIDOWN_REVEAL_DIR.".into())
         .and_then(|path| path.canonicalize().map_err(|e| e.to_string()))
 }
 
@@ -63,7 +72,7 @@ pub fn generate(path: &Path, theme: &str) -> Result<Rendered, String> {
         .map_err(|e| format!("Could not run Pandoc: {e}"))?;
     let warnings = String::from_utf8_lossy(&output.stderr).trim().to_owned();
     if !output.status.success() {
-        return Err(format!("Pandoc exited with {}: {warnings}", output.status));
+        return Err(format!("Pandoc exited with {}: {warnings}\nSlidown requires Pandoc 3.12.1 or newer and Reveal.js 6.", output.status));
     }
     let html = String::from_utf8(output.stdout).map_err(|e| e.to_string())?;
     let slides = slides::extract(&html);

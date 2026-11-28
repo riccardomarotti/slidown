@@ -8,7 +8,7 @@ The original Python/PyQt implementation remains available during the migration.
 Arch Linux / CachyOS:
 
 ```sh
-sudo pacman -S --needed rust gtk4 webkitgtk-6.0 pandoc pkgconf
+sudo pacman -S --needed rust gtk4 webkitgtk-6.0 pandoc-cli pkgconf
 git clone --branch slidown-2 --recurse-submodules https://github.com/riccardomarotti/slidown.git
 cd slidown
 cargo run -- example.md
@@ -17,12 +17,19 @@ cargo run -- example.md
 Ubuntu 24.04:
 
 ```sh
-sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev pandoc pkg-config build-essential
+sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev pkg-config build-essential
 ```
 
 Install a recent stable Rust toolchain separately on Ubuntu. GTK 4.10+ and
-WebKitGTK 6.0 are required. Pandoc 3.x is recommended. If you already have the
-repository, run `git submodule update --init --recursive` after switching branches.
+WebKitGTK 6.0 are required. Install [Pandoc 3.12.1 or newer](https://pandoc.org/installing.html)
+(the CI uses Pandoc 3.14); older distribution packages use incompatible Reveal.js
+plugin paths. Reveal.js 6.0.2 is pinned to the official upstream repository.
+If you already have a checkout, synchronize its submodule URL and commit:
+
+```sh
+git submodule sync --recursive
+git submodule update --init --recursive
+```
 
 Run without an argument to choose a local Markdown file. Open that file in your
 preferred editor and save changes; the preview follows the first modified slide.
@@ -32,7 +39,7 @@ F11 toggles fullscreen; Escape exits fullscreen.
 
 - GTK4 + WebKitGTK 6.0: native GUI and Reveal.js rendering, no forced X11 mode.
 - Pandoc converts Markdown from the source directory with embedded resources.
-- Reveal.js is reused from the existing pinned git submodule. For installed
+- Reveal.js is reused from the pinned upstream git submodule. For installed
   builds it can also be supplied in the data directory or via
   `SLIDOWN_REVEAL_DIR`.
 - GIO monitors the containing directory, including atomic editor saves.
