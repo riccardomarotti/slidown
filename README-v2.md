@@ -1,0 +1,72 @@
+# Slidown 2 — Rust rewrite (alpha)
+
+Slidown is a native Linux desktop application for live Markdown presentations.
+The original Python/PyQt implementation remains available during the migration.
+
+## Quick start
+
+Arch Linux / CachyOS:
+
+```sh
+sudo pacman -S --needed rust gtk4 webkitgtk-6.0 pandoc pkgconf
+git clone --branch slidown-2 --recurse-submodules https://github.com/riccardomarotti/slidown.git
+cd slidown
+cargo run -- example.md
+```
+
+Ubuntu 24.04:
+
+```sh
+sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev pandoc pkg-config build-essential
+```
+
+Install a recent stable Rust toolchain separately on Ubuntu. GTK 4.10+ and
+WebKitGTK 6.0 are required. Pandoc 3.x is recommended. If you already have the
+repository, run `git submodule update --init --recursive` after switching branches.
+
+Run without an argument to choose a local Markdown file. Open that file in your
+preferred editor and save changes; the preview follows the first modified slide.
+F11 toggles fullscreen; Escape exits fullscreen.
+
+## Architecture
+
+- GTK4 + WebKitGTK 6.0: native GUI and Reveal.js rendering, no forced X11 mode.
+- Pandoc converts Markdown from the source directory with embedded resources.
+- Reveal.js is reused from the existing pinned git submodule. For installed
+  builds it can also be supplied in the data directory or via
+  `SLIDOWN_REVEAL_DIR`.
+- GIO monitors the containing directory, including atomic editor saves.
+  A 180 ms debounce and a single background renderer coalesce updates;
+  results superseded by newer changes are discarded.
+- The slide diff compares complete HTML, including images, markup and nested
+  vertical slide positions; an unchanged deck keeps the current slide.
+- Temporary generated HTML is separate from the Markdown and is cleaned up
+  when its window is closed. Markdown and neighboring HTML are never overwritten.
+
+## Tests
+
+```sh
+cargo test --no-default-features  # rendering and slide diff without a GUI
+cargo test --all-targets          # also compile the GTK/WebKit application
+```
+
+The rendering integration test requires Pandoc and the initialized Reveal.js
+submodule.
+
+## Migration checklist
+
+- [x] Native GTK4 application and file chooser
+- [x] Markdown conversion, themes, external editor and fullscreen
+- [x] Debounced live preview and slide change detection
+- [x] Core tests and Linux CI workflow
+- [ ] Validate compilation and visually test on Wayland
+- [ ] Persist per-document themes, recent files and window state
+- [ ] Browser/HTML export and slide-faithful PDF export
+- [ ] Revisit edit mode (Wayland always-on-top is compositor-dependent)
+- [ ] Desktop entry, icon and packages (AUR / Flatpak / AppImage)
+
+This is an initial implementation, not a release. Preview currently reloads the
+generated HTML after a real change, rather than patching the Reveal.js DOM.
+External asset changes may require pressing Reload; only the Markdown file is
+watched. The preview executes local presentation HTML/JavaScript, so open
+trusted presentations only.

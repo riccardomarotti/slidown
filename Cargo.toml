@@ -1,0 +1,22 @@
+[package]
+name = "slidown"
+version = "2.0.0-alpha.1"
+edition = "2021"
+description = "Live Markdown presentations with Pandoc and Reveal.js"
+license = "GPL-3.0-only"
+repository = "https://github.com/riccardomarotti/slidown"
+
+[features]
+default = ["gui"]
+gui = ["dep:gtk", "dep:webkit6"]
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.10", features = ["v4_10"], optional = true }
+webkit6 = { version = "0.5", optional = true }
+scraper = "0.22"
+tempfile = "3"
+
+[[bin]]
+name = "slidown"
+path = "src/main.rs"
+required-features = ["gui"]

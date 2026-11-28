@@ -1,0 +1,31 @@
+name: Slidown 2 (Rust)
+
+on:
+  push:
+    branches: [slidown-2, master, main]
+    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'reveal.js', '.github/workflows/rust.yml']
+  pull_request:
+    branches: [master, main]
+    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'reveal.js', '.github/workflows/rust.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pandoc
+      - name: Rust version
+        run: rustc --version && cargo --version && pandoc --version
+      - name: Test headless core
+        run: cargo test --no-default-features
+      - name: Build desktop application and test
+        run: cargo test --all-targets && cargo build
