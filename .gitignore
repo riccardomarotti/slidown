@@ -69,3 +69,11 @@ target/
 .python-version
 
 .pytest_cache/
+
+# Local Arch package builds (keep the packaging recipe tracked)
+/packaging/arch/src/
+/packaging/arch/pkg/
+/packaging/arch/slidown/
+/packaging/arch/reveal.js/
+/packaging/arch/*.pkg.tar*
+/packaging/arch/*.log

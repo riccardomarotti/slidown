@@ -1,7 +1,7 @@
 use gtk::{gio, glib, prelude::*};
-use slidown::{config::Store, export::{self, Format}, render::{self, Rendered, THEMES}, slides};
+use slidown::{config::{Store, WindowState}, export::{self, Format}, render::{self, Rendered, THEMES}, slides};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     fs,
     path::PathBuf,
     rc::Rc,
@@ -11,6 +11,8 @@ use std::{
 };
 use webkit6::{prelude::*, WebView};
 
+const APP_ID: &str = "io.github.riccardomarotti.Slidown";
+const ICON_NAME: &str = "slidown";
 const DEBOUNCE: Duration = Duration::from_millis(180);
 type RenderMessage = (u64, Result<Rendered, String>);
 
@@ -138,10 +140,15 @@ fn open_document(
     };
     let path = path.canonicalize().unwrap_or(path);
     let Some(parent) = path.parent().map(|p| p.to_path_buf()) else { return };
-    let (theme, config_error) = match Store::user().and_then(|store| store.theme(&path)) {
+    let (theme, mut config_error) = match Store::user().and_then(|store| store.theme(&path)) {
         Ok(theme) => (theme, None),
         Err(error) => ("white".into(), Some(error.to_string())),
     };
+    if path.is_file() {
+        if let Err(error) = Store::user().and_then(|store| store.remember_document(&path)) {
+            config_error = Some(error.to_string());
+        }
+    }
     let selected = THEMES.iter().position(|candidate| *candidate == theme.as_str()).unwrap_or(0) as u32;
     let mut session = state.borrow_mut();
     if let Some(watcher) = session.watcher.take() {
@@ -267,8 +274,25 @@ fn request_export(
 }
 
 fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
+    let window_state = Store::user().and_then(|store| store.window_state()).unwrap_or_default();
     let window = gtk::ApplicationWindow::builder()
-        .application(app).title("Slidown").default_width(1100).default_height(700).build();
+        .application(app)
+        .title("Slidown")
+        .icon_name(ICON_NAME)
+        .default_width(window_state.width)
+        .default_height(window_state.height)
+        .build();
+    if window_state.maximized {
+        window.maximize();
+    }
+    // GTK retains the unmaximized default size even in fullscreen.
+    let normal_maximized = Rc::new(Cell::new(window_state.maximized));
+    let remember_maximized = normal_maximized.clone();
+    window.connect_maximized_notify(move |window| {
+        if !window.is_fullscreen() {
+            remember_maximized.set(window.is_maximized());
+        }
+    });
     let web = WebView::new();
     web.set_hexpand(true);
     web.set_vexpand(true);
@@ -377,6 +401,15 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
             let session = state.borrow();
             if let Some(path) = &session.path {
                 let uri = gio::File::for_path(path).uri();
+                // Do not recursively launch another Slidown window if the
+                // user has chosen Slidown as their default Markdown handler.
+                let file = gio::File::for_path(path);
+                if file.query_default_handler(gio::Cancellable::NONE).ok()
+                    .and_then(|handler| handler.id())
+                    .is_some_and(|id| id.as_str() == format!("{APP_ID}.desktop")) {
+                    session.status.set_text("Slidown is the default Markdown app; choose another default editor or open the file from your editor.");
+                    return;
+                }
                 if let Err(error) = gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE) {
                     session.status.set_text(&format!("Could not open editor: {error}"));
                 }
@@ -495,7 +528,18 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     // Keep the session alive for the lifetime of the window. All other
     // callbacks use weak references; closing releases the monitor and files.
     let keep_alive = state.clone();
-    window.connect_close_request(move |_| {
+    window.connect_close_request(move |window| {
+        let (width, height) = window.default_size();
+        let maximized = if window.is_fullscreen() {
+            normal_maximized.get()
+        } else {
+            window.is_maximized()
+        };
+        if let Err(error) = Store::user().and_then(|store| store.save_window_state(
+            WindowState { width, height, maximized }
+        )) {
+            eprintln!("Could not save window preferences: {error}");
+        }
         if let Some(watcher) = keep_alive.borrow_mut().watcher.take() {
             watcher.cancel();
         }
@@ -518,10 +562,35 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
 
 fn main() -> glib::ExitCode {
     let app = gtk::Application::builder()
-        .application_id("io.github.riccardomarotti.Slidown")
+        .application_id(APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
-    app.connect_activate(|app| build_window(app, None));
+    app.connect_startup(|_| {
+        glib::set_application_name("Slidown");
+        gtk::Window::set_default_icon_name(ICON_NAME);
+        // The installed package registers its icon with the desktop. Also
+        // allow cargo run from a source checkout to find the original icon.
+        if let Some(display) = gtk::gdk::Display::default() {
+            let icon_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("icon");
+            if icon_dir.is_dir() {
+                gtk::IconTheme::for_display(&display).add_search_path(&icon_dir);
+            }
+        }
+    });
+    app.connect_activate(|app| {
+        if let Some(window) = app.active_window() {
+            window.present();
+            return;
+        }
+        let previous = match Store::user().and_then(|store| store.last_document()) {
+            Ok(path) => path,
+            Err(error) => {
+                eprintln!("Could not restore last presentation: {error}");
+                None
+            }
+        };
+        build_window(app, previous);
+    });
     app.connect_open(|app, files, _| {
         for file in files {
             if let Some(path) = file.path() {

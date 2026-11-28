@@ -7,11 +7,38 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WindowState {
+    pub width: i32,
+    pub height: i32,
+    pub maximized: bool,
+}
+
+impl Default for WindowState {
+    fn default() -> Self {
+        Self { width: 1100, height: 700, maximized: false }
+    }
+}
+
+impl WindowState {
+    fn validated(mut self) -> Self {
+        let defaults = Self::default();
+        if !(320..=16384).contains(&self.width) { self.width = defaults.width; }
+        if !(240..=16384).contains(&self.height) { self.height = defaults.height; }
+        self
+    }
+}
+
 #[derive(Debug, Default, Deserialize, Serialize)]
 struct Config {
     #[serde(default)]
     presentations: BTreeMap<String, String>,
-    // Preserve Slidown 1's last_presentation and any future preferences.
+    // Use the original Slidown 1 field name and preserve unknown preferences.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_presentation: Option<PathBuf>,
+    #[serde(default)]
+    window: WindowState,
     #[serde(flatten)]
     other: BTreeMap<String, serde_json::Value>,
 }
@@ -50,6 +77,32 @@ impl Store {
             .unwrap_or_else(|| "white".into()))
     }
 
+    /// Ignore a missing, non-local or no-longer-existing last document.
+    pub fn last_document(&self) -> io::Result<Option<PathBuf>> {
+        Ok(self.read()?.last_presentation
+            .filter(|path| path.is_absolute() && path.is_file()))
+    }
+
+    pub fn remember_document(&self, document: &Path) -> io::Result<()> {
+        let document = document.canonicalize()?;
+        if !document.is_file() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Not a presentation file"));
+        }
+        let mut config = self.read()?;
+        config.last_presentation = Some(document);
+        self.write(&config)
+    }
+
+    pub fn window_state(&self) -> io::Result<WindowState> {
+        Ok(self.read()?.window.validated())
+    }
+
+    pub fn save_window_state(&self, window: WindowState) -> io::Result<()> {
+        let mut config = self.read()?;
+        config.window = window.validated();
+        self.write(&config)
+    }
+
     pub fn save_theme(&self, document: &Path, theme: &str) -> io::Result<()> {
         if !THEMES.contains(&theme) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "Unknown theme"));
@@ -58,10 +111,14 @@ impl Store {
         // other's document preferences. Invalid JSON is never overwritten.
         let mut config = self.read()?;
         config.presentations.insert(Self::key(document), theme.into());
+        self.write(&config)
+    }
+
+    fn write(&self, config: &Config) -> io::Result<()> {
         let parent = self.path.parent().ok_or_else(|| io::Error::other("Missing config directory"))?;
         fs::create_dir_all(parent)?;
         let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-        serde_json::to_writer_pretty(&mut temporary, &config).map_err(io::Error::other)?;
+        serde_json::to_writer_pretty(&mut temporary, config).map_err(io::Error::other)?;
         temporary.write_all(b"\n")?;
         temporary.as_file().sync_all()?;
         temporary.persist(&self.path).map_err(|error| error.error)?;
@@ -129,5 +186,57 @@ mod tests {
         })).unwrap()).unwrap();
         assert_eq!(store.theme(&document).unwrap(), "white");
         assert!(store.save_theme(&document, "nonexistent").is_err());
+    }
+
+    #[test]
+    fn last_document_is_restored_and_missing_file_is_ignored() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store { path: temp.path().join("config.json") };
+        let document = temp.path().join("last.md");
+        assert_eq!(store.last_document().unwrap(), None);
+        fs::write(&document, "# Last").unwrap();
+        store.remember_document(&document).unwrap();
+        assert_eq!(store.last_document().unwrap(), Some(document.canonicalize().unwrap()));
+        fs::remove_file(&document).unwrap();
+        assert_eq!(store.last_document().unwrap(), None);
+    }
+
+    #[test]
+    fn window_size_and_maximized_state_survive_other_settings() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store { path: temp.path().join("config.json") };
+        let document = temp.path().join("deck.md");
+        fs::write(&document, "# Deck").unwrap();
+        let window = WindowState { width: 1440, height: 810, maximized: true };
+        assert_eq!(store.window_state().unwrap(), WindowState::default());
+        store.remember_document(&document).unwrap();
+        store.save_window_state(window).unwrap();
+        store.save_theme(&document, "black").unwrap();
+        assert_eq!(store.window_state().unwrap(), window);
+        assert_eq!(store.last_document().unwrap(), Some(document.canonicalize().unwrap()));
+        assert_eq!(store.theme(&document).unwrap(), "black");
+    }
+
+    #[test]
+    fn invalid_window_dimensions_use_defaults() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store { path: temp.path().join("config.json") };
+        fs::write(&store.path, br#"{"window":{"width":-1,"height":999999,"maximized":true}}"#).unwrap();
+        assert_eq!(store.window_state().unwrap(), WindowState {
+            maximized: true, ..WindowState::default()
+        });
+    }
+
+    #[test]
+    fn legacy_last_presentation_is_readable() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store { path: temp.path().join("config.json") };
+        let document = temp.path().join("legacy.md");
+        fs::write(&document, "# Legacy").unwrap();
+        fs::write(&store.path, serde_json::to_vec(&serde_json::json!({
+            "last_presentation": document
+        })).unwrap()).unwrap();
+        assert_eq!(store.last_document().unwrap(), Some(document));
+        assert_eq!(store.window_state().unwrap(), WindowState::default());
     }
 }

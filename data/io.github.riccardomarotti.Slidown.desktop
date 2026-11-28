@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Slidown
+GenericName=Markdown Presentation Viewer
+Comment=Create and present live Markdown slides
+Exec=slidown %F
+TryExec=slidown
+Icon=slidown
+Terminal=false
+StartupNotify=true
+Categories=Office;Presentation;
+MimeType=text/markdown;
+Keywords=Markdown;Slides;Presentation;Reveal.js;Pandoc;

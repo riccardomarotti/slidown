@@ -31,8 +31,12 @@ git submodule sync --recursive
 git submodule update --init --recursive
 ```
 
-Run without an argument to choose a local Markdown file. Open that file in your
-preferred editor and save changes; the preview follows the first modified slide.
+Run without an argument to reopen the last presentation, if it still exists.
+Otherwise, use **Open** to choose a local Markdown file. An explicit Markdown
+argument always takes precedence. Slidown also restores the last normal window
+size and maximized state, but never starts in fullscreen. Window position and
+tiling remain under the compositor's control. Open the file in your preferred
+editor and save changes; the preview follows the first modified slide.
 Use `#` for horizontal slides, `##` for vertical slides within the current
 horizontal group, and `###` for subheadings inside a slide. Slidown explicitly
 sets Pandoc's slide level to 2 so the layout is not inferred from the document.
@@ -43,7 +47,27 @@ window floating/above the editor using your compositor's own window rules:
 GTK4 does not provide a portable always-on-top request on Wayland.
 Themes are saved per document in the existing Slidown JSON config under
 `$XDG_CONFIG_HOME/slidown/config.json` (normally `~/.config/slidown/config.json`).
-Preferences from Slidown 1 are preserved.
+Preferences from Slidown 1 are preserved, including its last opened document.
+
+## Arch Linux package (development)
+
+A local, AUR-style VCS package recipe is included. From the repository:
+
+```sh
+cd packaging/arch
+makepkg -si
+```
+
+The `slidown-git` package installs the release binary, the original icon,
+Reveal.js assets and the desktop launcher with the same application ID used
+by GTK. It appears in application launchers and in the Markdown **Open With**
+menu; it does not change the default editor. Chromium remains optional.
+
+The packaged Reveal.js runtime includes compatibility paths for older Pandoc
+templates. The pinned Reveal.js submodule is fetched separately by makepkg,
+and Cargo dependencies are fetched during `prepare()` before the offline build.
+This is a local development recipe, not yet a published AUR package. For a
+reproducible release, commit the Cargo lockfile and pin a release tag.
 
 ## Export
 
@@ -109,12 +133,16 @@ SLIDOWN_TEST_PDF=1 cargo test --no-default-features
 - [x] Initial preview, theme switching, fullscreen and live updates tested on Wayland (CachyOS/Umbriel)
 - [ ] Validate new edit mode visually on Wayland
 - [x] Persist per-document themes (compatible with Slidown 1)
-- [ ] Persist recent files and window state
+- [x] Restore last opened presentation and normal/maximized window state
+- [ ] Optional recent documents menu
 - [x] Standalone HTML export and Reveal.js print-view PDF export
-- [ ] Validate PDF appearance on the user's desktop and add browser integration
+- [x] HTML and PDF export verified by the user and Linux CI
+- [ ] Add direct browser integration
 - [x] Translucent edit mode with adjustable opacity
 - [ ] Optional compositor-specific floating/always-on-top integration
-- [ ] Desktop entry, icon and packages (AUR / Flatpak / AppImage)
+- [x] Desktop entry, original icon, Markdown association and local Arch PKGBUILD
+- [ ] Validate Arch package installation and publish to AUR
+- [ ] Flatpak / AppImage packages
 
 This is an initial implementation, not a release. Preview currently reloads the
 generated HTML after a real change, rather than patching the Reveal.js DOM.

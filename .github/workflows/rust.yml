@@ -3,10 +3,10 @@ name: Slidown 2 (Rust)
 on:
   push:
     branches: [slidown-2, master, main]
-    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'reveal.js', '.github/workflows/rust.yml']
+    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'data/**', 'packaging/**', 'reveal.js', '.github/workflows/rust.yml']
   pull_request:
     branches: [master, main]
-    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'reveal.js', '.github/workflows/rust.yml']
+    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'data/**', 'packaging/**', 'reveal.js', '.github/workflows/rust.yml']
   workflow_dispatch:
 
 permissions:
@@ -22,9 +22,18 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev poppler-utils
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev poppler-utils desktop-file-utils
           curl --fail --location --retry 3 -o /tmp/pandoc.deb https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-1-amd64.deb
           sudo apt-get install -y /tmp/pandoc.deb
+      - name: Validate desktop integration and package recipe
+        run: |
+          desktop-file-validate data/io.github.riccardomarotti.Slidown.desktop
+          bash -n packaging/arch/PKGBUILD
+          bash -n packaging/prepare-reveal.sh
+          bash packaging/prepare-reveal.sh reveal.js "$RUNNER_TEMP/reveal-runtime"
+          test -f "$RUNNER_TEMP/reveal-runtime/plugin/notes/notes.js"
+          test -f "$RUNNER_TEMP/reveal-runtime/dist/plugin/notes.js"
+          echo "SLIDOWN_REVEAL_DIR=$RUNNER_TEMP/reveal-runtime" >> "$GITHUB_ENV"
       - name: Rust version
         run: rustc --version && cargo --version && pandoc --version
       - name: Verify PDF browser
