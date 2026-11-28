@@ -413,7 +413,7 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     theme.set_sensitive(false);
     theme.set_tooltip_text(Some("Presentation theme"));
     let edit_mode = gtk::ToggleButton::new();
-    edit_mode.set_icon_name("document-edit-symbolic");
+    edit_mode.set_icon_name("view-reveal-symbolic");
     edit_mode.set_tooltip_text(Some("Translucent edit mode (F2)"));
     let fullscreen = icon_button("view-fullscreen-symbolic", "Fullscreen (F11)");
     let weak = Rc::downgrade(&state);
