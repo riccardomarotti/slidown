@@ -22,7 +22,7 @@ X11.
 The development PKGBUILD is available in this repository (not yet on the AUR):
 
 ```sh
-git clone --branch slidown-2 https://github.com/riccardomarotti/slidown.git
+git clone https://github.com/riccardomarotti/slidown.git
 cd slidown/packaging/arch
 makepkg -si
 ```
@@ -39,7 +39,7 @@ Install Chromium for optional PDF export.
 
 ```sh
 sudo pacman -S --needed rust gtk4 webkitgtk-6.0 pandoc-cli pkgconf
-git clone --branch slidown-2 --recurse-submodules https://github.com/riccardomarotti/slidown.git
+git clone --recurse-submodules https://github.com/riccardomarotti/slidown.git
 cd slidown
 cargo run -- example.md
 ```
@@ -68,8 +68,9 @@ by your compositor.
 
 ## Project status
 
-Slidown 2 is a release candidate. The Python/PyQt implementation is still on
-[master](https://github.com/riccardomarotti/slidown/tree/master); its older
+Slidown 2 is the Rust implementation, maintained on the main development branch
+`master`. The original Python/PyQt implementation is preserved on
+[legacy](https://github.com/riccardomarotti/slidown/tree/legacy); its older
 AppImage releases remain available on [GitHub Releases](https://github.com/riccardomarotti/slidown/releases).
 
 See [CHANGELOG.md](CHANGELOG.md) for changes.

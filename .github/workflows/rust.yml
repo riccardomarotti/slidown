@@ -3,6 +3,7 @@ name: Slidown 2 (Rust)
 on:
   push:
     branches: [slidown-2, master, main]
+    tags: ['v2.*']
     paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'data/**', 'packaging/**', 'reveal.js', '.github/workflows/rust.yml']
   pull_request:
     branches: [master, main]

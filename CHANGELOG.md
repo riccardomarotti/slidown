@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
-## [2.0.0-rc.1] - Unreleased
+## [2.0.0] - Unreleased
 
 ### Added
 - Recent presentations menu (ten documents) and automatic restoration of the last presentation.
@@ -25,7 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 ### Validation
 - Initial live preview, vertical slides, HTML/PDF export and Arch package installation verified on CachyOS.
 - Linux CI covers rendering, preferences, desktop metadata and PDF output.
-- Revised GUI, browser opening and recent menu await desktop verification.
+- Release candidate and revised edit-mode icon accepted on CachyOS.
+- Python implementation preserved on the legacy branch.
 
 ## [1] - 2025-06-28
 

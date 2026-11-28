@@ -1,6 +1,0 @@
-# Runtime dependencies
-pypandoc
-beautifulsoup4
-appdirs
-PyQt5
-PyQtWebEngine

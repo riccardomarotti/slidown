@@ -1,7 +1,7 @@
-# Slidown 2 — release candidate
+# Slidown 2 — developer guide
 
 Slidown is a native Linux desktop application for live Markdown presentations.
-The original Python/PyQt implementation remains available on the master branch until the 2.0 release.
+The original Python/PyQt implementation is preserved on the `legacy` branch.
 
 ## Quick start
 
@@ -9,7 +9,7 @@ Arch Linux / CachyOS:
 
 ```sh
 sudo pacman -S --needed rust gtk4 webkitgtk-6.0 pandoc-cli pkgconf
-git clone --branch slidown-2 --recurse-submodules https://github.com/riccardomarotti/slidown.git
+git clone --recurse-submodules https://github.com/riccardomarotti/slidown.git
 cd slidown
 cargo run -- example.md
 ```
@@ -156,9 +156,9 @@ SLIDOWN_TEST_PDF=1 cargo test --no-default-features
 - [x] Prepare AUR metadata and submission instructions
 - [ ] Publish to AUR
 - [ ] Flatpak / AppImage packages
-- [ ] Capture a current desktop screenshot and validate the revised toolbar/fullscreen
+- [ ] Capture a current desktop screenshot
 
-This is a release candidate, not yet a tagged stable release. Preview currently reloads the
+The Rust implementation is now the main version of Slidown. Preview currently reloads the
 generated HTML after a real change, rather than patching the Reveal.js DOM.
 External asset changes may require pressing Reload; only the Markdown file is
 watched. The preview executes local presentation HTML/JavaScript, so open

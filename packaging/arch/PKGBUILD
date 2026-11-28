@@ -1,6 +1,6 @@
 # Slidown 2 development package
 pkgname=slidown-git
-pkgver=2.0.0rc1.r0
+pkgver=2.0.0.r0
 pkgrel=1
 pkgdesc='Native GTK4 live Markdown presentation viewer powered by Pandoc and Reveal.js'
 arch=('x86_64')
@@ -11,7 +11,7 @@ makedepends=('git' 'rust' 'pkgconf' 'desktop-file-utils')
 optdepends=('chromium: export slides to PDF')
 provides=('slidown')
 conflicts=('slidown')
-source=('slidown::git+https://github.com/riccardomarotti/slidown.git#branch=slidown-2'
+source=('slidown::git+https://github.com/riccardomarotti/slidown.git#branch=master'
         'reveal.js::git+https://github.com/hakimel/reveal.js.git')
 sha256sums=('SKIP' 'SKIP')
 

@@ -1,6 +1,6 @@
 pkgbase = slidown-git
 	pkgdesc = Native GTK4 live Markdown presentation viewer powered by Pandoc and Reveal.js
-	pkgver = 2.0.0rc1.r0
+	pkgver = 2.0.0.r0
 	pkgrel = 1
 	url = https://github.com/riccardomarotti/slidown
 	arch = x86_64
@@ -18,7 +18,7 @@ pkgbase = slidown-git
 	optdepends = chromium: export slides to PDF
 	provides = slidown
 	conflicts = slidown
-	source = slidown::git+https://github.com/riccardomarotti/slidown.git#branch=slidown-2
+	source = slidown::git+https://github.com/riccardomarotti/slidown.git#branch=master
 	source = reveal.js::git+https://github.com/hakimel/reveal.js.git
 	sha256sums = SKIP
 	sha256sums = SKIP
