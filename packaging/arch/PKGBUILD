@@ -34,10 +34,14 @@ prepare() {
     bash packaging/prepare-reveal.sh reveal.js "$srcdir/reveal-runtime"
 
     export CARGO_HOME="$srcdir/cargo-home"
-    if [[ ! -f Cargo.lock ]]; then
-        cargo generate-lockfile
+    # Reused makepkg checkouts may contain an untracked lockfile from an
+    # older revision. Refresh it during prepare, not during the frozen build.
+    # Respect a committed lockfile once the project provides one.
+    if git ls-files --error-unmatch Cargo.lock >/dev/null 2>&1; then
+        cargo fetch --locked
+    else
+        cargo fetch
     fi
-    cargo fetch --locked
 }
 
 build() {
