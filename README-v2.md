@@ -33,7 +33,14 @@ git submodule update --init --recursive
 
 Run without an argument to choose a local Markdown file. Open that file in your
 preferred editor and save changes; the preview follows the first modified slide.
-F11 toggles fullscreen; Escape exits fullscreen.
+F11 toggles fullscreen; Escape exits fullscreen or edit mode.
+Use **Edit mode** (F2) for a translucent preview with an adjustable opacity
+slider (80% by default). Entering fullscreen disables translucency. Keep the
+window floating/above the editor using your compositor's own window rules:
+GTK4 does not provide a portable always-on-top request on Wayland.
+Themes are saved per document in the existing Slidown JSON config under
+`$XDG_CONFIG_HOME/slidown/config.json` (normally `~/.config/slidown/config.json`).
+Preferences from Slidown 1 are preserved.
 
 ## Architecture
 
@@ -66,10 +73,13 @@ submodule.
 - [x] Markdown conversion, themes, external editor and fullscreen
 - [x] Debounced live preview and slide change detection
 - [x] Core tests and Linux CI workflow
-- [ ] Validate compilation and visually test on Wayland
-- [ ] Persist per-document themes, recent files and window state
+- [x] Initial preview, theme switching, fullscreen and live updates tested on Wayland (CachyOS/Umbriel)
+- [ ] Validate new edit mode visually on Wayland
+- [x] Persist per-document themes (compatible with Slidown 1)
+- [ ] Persist recent files and window state
 - [ ] Browser/HTML export and slide-faithful PDF export
-- [ ] Revisit edit mode (Wayland always-on-top is compositor-dependent)
+- [x] Translucent edit mode with adjustable opacity
+- [ ] Optional compositor-specific floating/always-on-top integration
 - [ ] Desktop entry, icon and packages (AUR / Flatpak / AppImage)
 
 This is an initial implementation, not a release. Preview currently reloads the
