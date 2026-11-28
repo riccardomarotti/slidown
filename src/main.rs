@@ -1,5 +1,5 @@
 use gtk::{gio, glib, prelude::*};
-use slidown::{config::Store, render::{self, Rendered, THEMES}, slides};
+use slidown::{config::Store, export::{self, Format}, render::{self, Rendered, THEMES}, slides};
 use std::{
     cell::RefCell,
     fs,
@@ -184,6 +184,88 @@ fn open_document(
     theme_dropdown.set_sensitive(true);
 }
 
+fn request_export(
+    state: &Rc<RefCell<Session>>,
+    window: &gtk::ApplicationWindow,
+    menu: &gtk::MenuButton,
+    format: Format,
+) {
+    let (source, theme) = {
+        let session = state.borrow();
+        let Some(source) = session.path.clone() else {
+            session.status.set_text("Open a presentation before exporting");
+            return;
+        };
+        (source, session.theme.clone())
+    };
+
+    let suggested = source.with_extension(format.extension());
+    let dialog = gtk::FileDialog::builder()
+        .title(format!("Export {}", format.label()))
+        .accept_label("Export")
+        .modal(true)
+        .build();
+    if let Some(name) = suggested.file_name() {
+        dialog.set_initial_name(Some(&name.to_string_lossy()));
+    }
+    if let Some(parent) = suggested.parent() {
+        dialog.set_initial_folder(Some(&gio::File::for_path(parent)));
+    }
+
+    let weak_state = Rc::downgrade(state);
+    let weak_window = window.downgrade();
+    let weak_menu = menu.downgrade();
+    dialog.save(Some(window), gio::Cancellable::NONE, move |result| {
+        let Ok(file) = result else { return };
+        let (Some(state), Some(window), Some(menu)) =
+            (weak_state.upgrade(), weak_window.upgrade(), weak_menu.upgrade()) else { return };
+        let Some(destination) = file.path() else {
+            state.borrow().status.set_text("Choose a local export destination");
+            return;
+        };
+        menu.set_sensitive(false);
+        state.borrow().status.set_text(&format!("Exporting {}…", format.label()));
+
+        let (tx, rx) = mpsc::channel();
+        let output = destination.clone();
+        thread::spawn(move || {
+            let _ = tx.send(export::save(&source, &theme, &output, format));
+        });
+
+        let weak_state = Rc::downgrade(&state);
+        let weak_window = window.downgrade();
+        let weak_menu = menu.downgrade();
+        glib::timeout_add_local(Duration::from_millis(100), move || {
+            let result = match rx.try_recv() {
+                Ok(result) => result,
+                Err(mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => Err("Export worker stopped unexpectedly".into()),
+            };
+            if let Some(menu) = weak_menu.upgrade() {
+                menu.set_sensitive(true);
+            }
+            if let Some(state) = weak_state.upgrade() {
+                let session = state.borrow();
+                match &result {
+                    Ok(warnings) => {
+                        session.status.set_text(&format!("Exported {}: {}", format.label(), destination.display()));
+                        session.status.set_tooltip_text(Some(warnings));
+                    }
+                    Err(_) => session.status.set_text("Export failed"),
+                }
+            }
+            if let (Err(error), Some(window)) = (result, weak_window.upgrade()) {
+                gtk::AlertDialog::builder()
+                    .message(format!("{} export failed", format.label()))
+                    .detail(error)
+                    .build()
+                    .show(Some(&window));
+            }
+            glib::ControlFlow::Break
+        });
+    });
+}
+
 fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     let window = gtk::ApplicationWindow::builder()
         .application(app).title("Slidown").default_width(1100).default_height(700).build();
@@ -211,6 +293,31 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     let open = gtk::Button::with_label("Open");
     let editor = gtk::Button::with_label("Editor");
     let reload = gtk::Button::with_label("Reload");
+    let export_menu = gtk::MenuButton::new();
+    export_menu.set_label("Export");
+    let export_popover = gtk::Popover::new();
+    let export_actions = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    export_actions.set_margin_top(6);
+    export_actions.set_margin_bottom(6);
+    export_actions.set_margin_start(6);
+    export_actions.set_margin_end(6);
+    for format in [Format::Html, Format::Pdf] {
+        let button = gtk::Button::with_label(&format!("Export {}", format.label()));
+        let weak = Rc::downgrade(&state);
+        let weak_window = window.downgrade();
+        let weak_menu = export_menu.downgrade();
+        let weak_popover = export_popover.downgrade();
+        button.connect_clicked(move |_| {
+            if let Some(popover) = weak_popover.upgrade() { popover.popdown(); }
+            if let (Some(state), Some(window), Some(menu)) =
+                (weak.upgrade(), weak_window.upgrade(), weak_menu.upgrade()) {
+                request_export(&state, &window, &menu, format);
+            }
+        });
+        export_actions.append(&button);
+    }
+    export_popover.set_child(Some(&export_actions));
+    export_menu.set_popover(Some(&export_popover));
     let theme = gtk::DropDown::from_strings(THEMES);
     theme.set_sensitive(false);
     let edit_mode = gtk::ToggleButton::with_label("Edit mode");
@@ -219,6 +326,7 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     header.pack_start(&open);
     header.pack_start(&editor);
     header.pack_start(&reload);
+    header.pack_start(&export_menu);
     header.pack_end(&fullscreen);
     header.pack_end(&theme);
     header.pack_end(&edit_mode);

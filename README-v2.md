@@ -45,6 +45,31 @@ Themes are saved per document in the existing Slidown JSON config under
 `$XDG_CONFIG_HOME/slidown/config.json` (normally `~/.config/slidown/config.json`).
 Preferences from Slidown 1 are preserved.
 
+## Export
+
+Use **Export → HTML** to save a standalone Reveal.js presentation with its
+current theme and embedded resources. The exported HTML can be opened in a
+browser without Slidown; externally hosted scripts or media may still need a
+network connection. Speaker notes remain available in the HTML.
+
+**Export → PDF** uses Reveal.js's own print view, waits for its layout to
+finish, and asks a temporary headless Chromium instance to print with CSS page
+sizes and backgrounds. Vertical slides are included in reading order, speaker
+notes are omitted, and fragments are consolidated by default. Overlong slides
+can span multiple pages. Videos and interactive content are static in a PDF.
+The output uses the same theme/layout rules but browser/font differences can
+still affect the exact appearance.
+
+Chromium or Google Chrome is needed only for PDF export. On Arch/CachyOS:
+
+```sh
+sudo pacman -S --needed chromium
+```
+
+If the browser is installed under another name, set `SLIDOWN_CHROMIUM` to its
+executable path. Exports use the latest saved Markdown, run in a background
+thread, and do not replace an existing destination until generation succeeds.
+
 ## Architecture
 
 - GTK4 + WebKitGTK 6.0: native GUI and Reveal.js rendering, no forced X11 mode.
@@ -68,7 +93,12 @@ cargo test --all-targets          # also compile the GTK/WebKit application
 ```
 
 The rendering integration test requires Pandoc and the initialized Reveal.js
-submodule.
+submodule. To additionally exercise PDF rendering, install Chromium/Chrome and
+Poppler utilities (`pdfinfo`, `pdftotext`) and run:
+
+```sh
+SLIDOWN_TEST_PDF=1 cargo test --no-default-features
+```
 
 ## Migration checklist
 
@@ -80,7 +110,8 @@ submodule.
 - [ ] Validate new edit mode visually on Wayland
 - [x] Persist per-document themes (compatible with Slidown 1)
 - [ ] Persist recent files and window state
-- [ ] Browser/HTML export and slide-faithful PDF export
+- [x] Standalone HTML export and Reveal.js print-view PDF export
+- [ ] Validate PDF appearance on the user's desktop and add browser integration
 - [x] Translucent edit mode with adjustable opacity
 - [ ] Optional compositor-specific floating/always-on-top integration
 - [ ] Desktop entry, icon and packages (AUR / Flatpak / AppImage)

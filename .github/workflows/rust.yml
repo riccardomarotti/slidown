@@ -22,12 +22,17 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev poppler-utils
           curl --fail --location --retry 3 -o /tmp/pandoc.deb https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-1-amd64.deb
           sudo apt-get install -y /tmp/pandoc.deb
       - name: Rust version
         run: rustc --version && cargo --version && pandoc --version
-      - name: Test headless core
+      - name: Verify PDF browser
+        run: google-chrome --version
+      - name: Test headless core including PDF export
+        env:
+          SLIDOWN_TEST_PDF: '1'
+          SLIDOWN_CHROMIUM: google-chrome
         run: cargo test --no-default-features
       - name: Build desktop application and test
         run: cargo test --all-targets && cargo build
