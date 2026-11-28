@@ -1,6 +1,6 @@
 # Slidown 2 development package
 pkgname=slidown-git
-pkgver=2.0.0alpha1.r0
+pkgver=2.0.0rc1.r0
 pkgrel=1
 pkgdesc='Native GTK4 live Markdown presentation viewer powered by Pandoc and Reveal.js'
 arch=('x86_64')
@@ -20,6 +20,7 @@ pkgver() {
     local version
     version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
     version=${version/-alpha./alpha}
+    version=${version/-rc./rc}
     printf '%s.r%s.g%s' "${version//-/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
 }
 

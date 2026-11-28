@@ -1,63 +1,77 @@
-[![License LGPL](https://img.shields.io/badge/license-GPL_3-brightgreen.svg)](http://www.gnu.org/licenses/gpl-3.0.txt)
-[![Coverage Status](https://coveralls.io/repos/github/riccardomarotti/slidown/badge.svg?branch=master)](https://coveralls.io/github/riccardomarotti/slidown?branch=master)
+# Slidown 2
 
-# Slidown
+**Live Markdown presentations for Linux.** Write slides in your favorite editor,
+save, and Slidown automatically follows the slide you changed.
 
-Sort of a Deckset clone, built upon Reveal.js and Pandoc
+Slidown combines [Pandoc](https://pandoc.org/) and [Reveal.js](https://revealjs.com/)
+with a native Rust, GTK4 and WebKitGTK desktop application. It is inspired by
+[Deckset](https://www.decksetapp.com/) and supports native Wayland without forcing
+X11.
 
-Slidown should allow to do everything you can do with
-[Reveal.js](http://lab.hakim.se/reveal-js), with an interface inspired to
-[Deckset](http://www.decksetapp.com/).
+## Features
 
-Conversions from Markdown to Reveal.js are made with [Pandoc](http://pandoc.org/).
+- Live preview with automatic navigation to the edited slide.
+- Horizontal and vertical slides, themes and speaker notes.
+- Translucent editing mode and distraction-free fullscreen.
+- Recent presentations, per-document themes and restored window state.
+- Open in the browser, standalone HTML export and PDF export using Reveal.js.
+- Native desktop launcher and Markdown file association.
 
-### AppImage Release
+## Install on Arch Linux / CachyOS
 
-Download the latest AppImage from [GitHub Releases](https://github.com/riccardomarotti/slidown/releases) - no installation required:
+The development PKGBUILD is available in this repository (not yet on the AUR):
 
-```bash
-# Download the latest version (replace VERSION with the actual version number)
-wget https://github.com/riccardomarotti/slidown/releases/download/vVERSION/Slidown-x86_64.AppImage
-chmod +x Slidown-x86_64.AppImage
-./Slidown-x86_64.AppImage presentation.md
+```sh
+git clone --branch slidown-2 https://github.com/riccardomarotti/slidown.git
+cd slidown/packaging/arch
+makepkg -si
 ```
 
-For example, for version 1:
-```bash
-wget https://github.com/riccardomarotti/slidown/releases/download/v1/Slidown-x86_64.AppImage
-chmod +x Slidown-x86_64.AppImage
-./Slidown-x86_64.AppImage presentation.md
+Launch Slidown from your application menu or run:
+
+```sh
+slidown presentation.md
 ```
 
-### From Source
+Install Chromium for optional PDF export.
 
-If you want to run from source, ensure you have the dependencies [Pandoc](http://pandoc.org/) and optionally [wkhtmltopdf](https://wkhtmltopdf.org/) for PDF export:
+## Build from source
 
-```bash
-sudo apt-get install pandoc wkhtmltopdf
-```
-
-then:
-
-```bash
-git clone https://github.com/riccardomarotti/slidown.git
+```sh
+sudo pacman -S --needed rust gtk4 webkitgtk-6.0 pandoc-cli pkgconf
+git clone --branch slidown-2 --recurse-submodules https://github.com/riccardomarotti/slidown.git
 cd slidown
-make git-init
-make init
-
-# Open a specific markdown file
-python3 slidown/main.py presentation.md
-
-# Or just start Slidown and choose a file
-make start
+cargo run -- example.md
 ```
 
+For Ubuntu dependencies, detailed usage and tests, see [the developer guide](README-v2.md).
 
+## Markdown
 
+```markdown
+# First slide
 
-Here's a little preview:
+Write your content in Markdown.
 
-![Mini Demo](https://dl.dropboxusercontent.com/s/od2cfw4ryz6affv/demo-slidown.gif)
+# Next horizontal slide
 
-If you're using Wayland, edit mode does not stay on top, for now, you need to set
-it manually...
+## Vertical slide
+
+### Subheading within this slide
+
+More content.
+```
+
+Press F2 to toggle translucent editing mode and F11 for fullscreen. Escape exits
+either mode. On Wayland, keeping a window above an external editor is controlled
+by your compositor.
+
+## Project status
+
+Slidown 2 is a release candidate. The Python/PyQt implementation is still on
+[master](https://github.com/riccardomarotti/slidown/tree/master); its older
+AppImage releases remain available on [GitHub Releases](https://github.com/riccardomarotti/slidown/releases).
+
+See [CHANGELOG.md](CHANGELOG.md) for changes.
+
+Licensed under [GPL-3.0](license.txt). Reveal.js is MIT-licensed.

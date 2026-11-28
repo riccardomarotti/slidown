@@ -1,5 +1,6 @@
 //! Per-document preferences, compatible with Slidown 1's Linux JSON config.
 use crate::render::THEMES;
+const MAX_RECENT: usize = 10;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -37,6 +38,8 @@ struct Config {
     // Use the original Slidown 1 field name and preserve unknown preferences.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_presentation: Option<PathBuf>,
+    #[serde(default)]
+    recent_documents: Vec<PathBuf>,
     #[serde(default)]
     window: WindowState,
     #[serde(flatten)]
@@ -83,13 +86,37 @@ impl Store {
             .filter(|path| path.is_absolute() && path.is_file()))
     }
 
+    pub fn recent_documents(&self) -> io::Result<Vec<PathBuf>> {
+        let config = self.read()?;
+        let mut recent = Vec::new();
+        for path in config.last_presentation.into_iter().chain(config.recent_documents) {
+            if path.is_absolute() && path.is_file() && !recent.contains(&path) {
+                recent.push(path);
+                if recent.len() == MAX_RECENT {
+                    break;
+                }
+            }
+        }
+        Ok(recent)
+    }
+
     pub fn remember_document(&self, document: &Path) -> io::Result<()> {
         let document = document.canonicalize()?;
         if !document.is_file() {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "Not a presentation file"));
         }
         let mut config = self.read()?;
-        config.last_presentation = Some(document);
+        let previous = config.last_presentation.replace(document.clone());
+        let mut recent = vec![document];
+        for path in previous.into_iter().chain(config.recent_documents) {
+            if recent.len() >= MAX_RECENT {
+                break;
+            }
+            if path.is_absolute() && path.is_file() && !recent.contains(&path) {
+                recent.push(path);
+            }
+        }
+        config.recent_documents = recent;
         self.write(&config)
     }
 
@@ -238,5 +265,40 @@ mod tests {
         })).unwrap()).unwrap();
         assert_eq!(store.last_document().unwrap(), Some(document));
         assert_eq!(store.window_state().unwrap(), WindowState::default());
+    }
+
+    #[test]
+    fn recent_documents_are_ordered_unique_bounded_and_skip_missing_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store { path: temp.path().join("config.json") };
+        let documents: Vec<_> = (0..12).map(|n| temp.path().join(format!("{n}.md"))).collect();
+        for path in &documents {
+            fs::write(path, "# Deck").unwrap();
+            store.remember_document(path).unwrap();
+        }
+        let recent = store.recent_documents().unwrap();
+        assert_eq!(recent.len(), 10);
+        assert_eq!(recent[0], documents[11]);
+        assert_eq!(recent[9], documents[2]);
+        store.remember_document(&documents[5]).unwrap();
+        let recent = store.recent_documents().unwrap();
+        assert_eq!(recent[0], documents[5]);
+        assert_eq!(recent.len(), 10);
+        assert_eq!(recent.iter().filter(|p| *p == &documents[5]).count(), 1);
+        fs::remove_file(&documents[5]).unwrap();
+        assert_eq!(store.recent_documents().unwrap().len(), 9);
+        assert_eq!(store.recent_documents().unwrap()[0], documents[11]);
+    }
+
+    #[test]
+    fn legacy_last_document_appears_in_recent_menu() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store { path: temp.path().join("config.json") };
+        let document = temp.path().join("old.md");
+        fs::write(&document, "# Legacy").unwrap();
+        fs::write(&store.path, serde_json::to_vec(&serde_json::json!({
+            "last_presentation": document
+        })).unwrap()).unwrap();
+        assert_eq!(store.recent_documents().unwrap(), vec![document]);
     }
 }

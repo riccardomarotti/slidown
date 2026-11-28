@@ -273,6 +273,59 @@ fn request_export(
     });
 }
 
+fn icon_button(icon: &str, tooltip: &str) -> gtk::Button {
+    let button = gtk::Button::from_icon_name(icon);
+    button.set_tooltip_text(Some(tooltip));
+    button
+}
+
+fn open_in_browser(state: &Rc<RefCell<Session>>, button: &gtk::Button) {
+    let (source, theme) = {
+        let session = state.borrow();
+        let Some(source) = session.path.clone() else {
+            session.status.set_text("Open a presentation first");
+            return;
+        };
+        session.status.set_text("Preparing browser presentation…");
+        (source, session.theme.clone())
+    };
+    button.set_sensitive(false);
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(export::browser_snapshot(&source, &theme));
+    });
+    let weak_state = Rc::downgrade(state);
+    let weak_button = button.downgrade();
+    glib::timeout_add_local(Duration::from_millis(100), move || {
+        let result = match rx.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
+            Err(mpsc::TryRecvError::Disconnected) => Err("Browser export worker stopped".into()),
+        };
+        if let Some(button) = weak_button.upgrade() {
+            button.set_sensitive(true);
+        }
+        if let Some(state) = weak_state.upgrade() {
+            let result = result.and_then(|path| {
+                let uri = gio::File::for_path(&path).uri();
+                // Use the configured web browser rather than an HTML editor.
+                let opened = if let Some(browser) = gio::AppInfo::default_for_uri_scheme("https") {
+                    browser.launch_uris(&[uri.as_str()], gio::AppLaunchContext::NONE)
+                } else {
+                    gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE)
+                };
+                opened.map_err(|error| error.to_string())
+            });
+            let session = state.borrow();
+            match result {
+                Ok(()) => session.status.set_text("Opened presentation in browser"),
+                Err(error) => session.status.set_text(&format!("Could not open browser: {error}")),
+            }
+        }
+        glib::ControlFlow::Break
+    });
+}
+
 fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     let window_state = Store::user().and_then(|store| store.window_state()).unwrap_or_default();
     let window = gtk::ApplicationWindow::builder()
@@ -314,11 +367,25 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     };
 
     let header = gtk::HeaderBar::new();
-    let open = gtk::Button::with_label("Open");
-    let editor = gtk::Button::with_label("Editor");
-    let reload = gtk::Button::with_label("Reload");
+    let open = icon_button("document-open-symbolic", "Open Markdown presentation");
+    let recent = gtk::MenuButton::new();
+    recent.set_icon_name("document-open-recent-symbolic");
+    recent.set_tooltip_text(Some("Recent presentations"));
+    let recent_popover = gtk::Popover::new();
+    let recent_box = gtk::Box::new(gtk::Orientation::Vertical, 3);
+    recent_box.set_margin_top(6);
+    recent_box.set_margin_bottom(6);
+    recent_box.set_margin_start(6);
+    recent_box.set_margin_end(6);
+    recent_popover.set_child(Some(&recent_box));
+    recent.set_popover(Some(&recent_popover));
+
+    let editor = icon_button("accessories-text-editor-symbolic", "Open in external editor");
+    let reload = icon_button("view-refresh-symbolic", "Reload preview");
+    let browser = icon_button("web-browser-symbolic", "Open in web browser");
     let export_menu = gtk::MenuButton::new();
-    export_menu.set_label("Export");
+    export_menu.set_icon_name("document-save-as-symbolic");
+    export_menu.set_tooltip_text(Some("Export presentation"));
     let export_popover = gtk::Popover::new();
     let export_actions = gtk::Box::new(gtk::Orientation::Vertical, 4);
     export_actions.set_margin_top(6);
@@ -344,12 +411,67 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     export_menu.set_popover(Some(&export_popover));
     let theme = gtk::DropDown::from_strings(THEMES);
     theme.set_sensitive(false);
-    let edit_mode = gtk::ToggleButton::with_label("Edit mode");
-    edit_mode.set_tooltip_text(Some("Translucent preview (F2)"));
-    let fullscreen = gtk::Button::with_label("Fullscreen");
+    theme.set_tooltip_text(Some("Presentation theme"));
+    let edit_mode = gtk::ToggleButton::new();
+    edit_mode.set_icon_name("document-edit-symbolic");
+    edit_mode.set_tooltip_text(Some("Translucent edit mode (F2)"));
+    let fullscreen = icon_button("view-fullscreen-symbolic", "Fullscreen (F11)");
+    let weak = Rc::downgrade(&state);
+    let weak_window = window.downgrade();
+    let weak_theme = theme.downgrade();
+    let weak_box = recent_box.downgrade();
+    recent_popover.connect_show(move |popover| {
+        let Some(list) = weak_box.upgrade() else { return };
+        while let Some(child) = list.first_child() {
+            list.remove(&child);
+        }
+        match Store::user().and_then(|store| store.recent_documents()) {
+            Ok(paths) if !paths.is_empty() => {
+                for path in paths {
+                    let label = gtk::Label::new(Some(&path.file_name()
+                        .map(|name| name.to_string_lossy()).unwrap_or_else(|| path.to_string_lossy())));
+                    label.set_xalign(0.0);
+                    label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+                    label.set_max_width_chars(48);
+                    let item = gtk::Button::new();
+                    item.set_child(Some(&label));
+                    item.set_tooltip_text(Some(&path.to_string_lossy()));
+                    item.add_css_class("flat");
+                    let weak = weak.clone();
+                    let weak_window = weak_window.clone();
+                    let weak_theme = weak_theme.clone();
+                    let weak_popover = popover.downgrade();
+                    item.connect_clicked(move |_| {
+                        if let Some(popover) = weak_popover.upgrade() {
+                            popover.popdown();
+                        }
+                        if let (Some(state), Some(window), Some(theme)) =
+                            (weak.upgrade(), weak_window.upgrade(), weak_theme.upgrade()) {
+                            open_document(&state, &window, &theme, path.clone());
+                        }
+                    });
+                    list.append(&item);
+                }
+            }
+            Ok(_) => list.append(&gtk::Label::new(Some("No recent presentations"))),
+            Err(error) => {
+                let label = gtk::Label::new(Some("Could not load recent presentations"));
+                label.set_tooltip_text(Some(&error.to_string()));
+                list.append(&label);
+            }
+        }
+    });
+    let weak = Rc::downgrade(&state);
+    browser.connect_clicked(move |button| {
+        if let Some(state) = weak.upgrade() {
+            open_in_browser(&state, button);
+        }
+    });
     header.pack_start(&open);
+    header.pack_start(&recent);
     header.pack_start(&editor);
     header.pack_start(&reload);
+    header.pack_start(&browser);
     header.pack_start(&export_menu);
     header.pack_end(&fullscreen);
     header.pack_end(&theme);
@@ -464,12 +586,27 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     // Presentations must always be fully opaque, including when the window
     // manager changes fullscreen state independently of our shortcuts.
     let weak_edit = edit_mode.downgrade();
+    let weak_header = header.downgrade();
+    let weak_footer = footer.downgrade();
+    let weak_web = web.downgrade();
     window.connect_fullscreened_notify(move |window| {
+        let fullscreen = window.is_fullscreen();
         if let Some(edit) = weak_edit.upgrade() {
-            if window.is_fullscreen() {
+            if fullscreen {
                 edit.set_active(false);
             }
-            edit.set_sensitive(!window.is_fullscreen());
+            edit.set_sensitive(!fullscreen);
+        }
+        if let Some(header) = weak_header.upgrade() {
+            header.set_visible(!fullscreen);
+        }
+        if let Some(footer) = weak_footer.upgrade() {
+            footer.set_visible(!fullscreen);
+        }
+        if fullscreen {
+            if let Some(web) = weak_web.upgrade() {
+                web.grab_focus();
+            }
         }
     });
 

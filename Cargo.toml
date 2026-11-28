@@ -1,6 +1,6 @@
 [package]
 name = "slidown"
-version = "2.0.0-alpha.1"
+version = "2.0.0-rc.1"
 edition = "2021"
 description = "Live Markdown presentations with Pandoc and Reveal.js"
 license = "GPL-3.0-only"

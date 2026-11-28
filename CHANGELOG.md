@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [2.0.0-rc.1] - Unreleased
+
+### Added
+- Recent presentations menu (ten documents) and automatic restoration of the last presentation.
+- Default-browser opening with independent standalone HTML snapshots.
+- Persistent per-document themes and window state.
+- Native GTK desktop launcher, icon, Markdown association and Arch PKGBUILD.
+- Standalone HTML export and Chromium-based Reveal.js PDF export, including vertical slides.
+- Adjustable translucent editing mode and symbolic GTK toolbar.
+
+### Changed
+- Complete rewrite in Rust with GTK4 and WebKitGTK, using native Wayland rather than forced X11.
+- Reveal.js upgraded to the pinned upstream 6.0.2 release.
+- Explicit Pandoc slide level: horizontal `#`, vertical `##`.
+- Debounced file monitoring and asynchronous rendering/export.
+- Fullscreen hides the application toolbar and status bar.
+- PDF export no longer needs wkhtmltopdf.
+
+### Validation
+- Initial live preview, vertical slides, HTML/PDF export and Arch package installation verified on CachyOS.
+- Linux CI covers rendering, preferences, desktop metadata and PDF output.
+- Revised GUI, browser opening and recent menu await desktop verification.
+
 ## [1] - 2025-06-28
 
 ### Changed

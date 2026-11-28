@@ -1,7 +1,7 @@
-# Slidown 2 — Rust rewrite (alpha)
+# Slidown 2 — release candidate
 
 Slidown is a native Linux desktop application for live Markdown presentations.
-The original Python/PyQt implementation remains available during the migration.
+The original Python/PyQt implementation remains available on the master branch until the 2.0 release.
 
 ## Quick start
 
@@ -40,7 +40,10 @@ editor and save changes; the preview follows the first modified slide.
 Use `#` for horizontal slides, `##` for vertical slides within the current
 horizontal group, and `###` for subheadings inside a slide. Slidown explicitly
 sets Pandoc's slide level to 2 so the layout is not inferred from the document.
-F11 toggles fullscreen; Escape exits fullscreen or edit mode.
+The toolbar uses symbolic GTK icons, with tooltips for each action.
+**Recent presentations** lists the last ten existing documents, newest first.
+F11 toggles distraction-free fullscreen (GTK header and status bar are hidden;
+Reveal.js slide controls remain available). Escape exits fullscreen or edit mode.
 Use **Edit mode** (F2) for a translucent preview with an adjustable opacity
 slider (80% by default). Entering fullscreen disables translucency. Keep the
 window floating/above the editor using your compositor's own window rules:
@@ -66,10 +69,18 @@ menu; it does not change the default editor. Chromium remains optional.
 The packaged Reveal.js runtime includes compatibility paths for older Pandoc
 templates. The pinned Reveal.js submodule is fetched separately by makepkg,
 and Cargo dependencies are fetched during `prepare()` before the offline build.
-This is a local development recipe, not yet a published AUR package. For a
-reproducible release, commit the Cargo lockfile and pin a release tag.
+The AUR metadata is included alongside the PKGBUILD. The package has been
+installed successfully on CachyOS, but is not yet published on the AUR.
+See [AUR submission instructions](packaging/arch/README.md).
+For a reproducible release, commit the Cargo lockfile and pin a release tag.
 
-## Export
+## Browser and export
+
+**Open in web browser** renders the current saved source and theme and opens
+an independent HTML snapshot in the default browser. It remains available
+after Slidown closes, but does not follow edits live. Snapshots are stored in
+the user cache (normally `~/.cache/slidown/browser`) and files older than seven
+days are pruned on subsequent browser launches.
 
 Use **Export → HTML** to save a standalone Reveal.js presentation with its
 current theme and embedded resources. The exported HTML can be opened in a
@@ -134,17 +145,20 @@ SLIDOWN_TEST_PDF=1 cargo test --no-default-features
 - [ ] Validate new edit mode visually on Wayland
 - [x] Persist per-document themes (compatible with Slidown 1)
 - [x] Restore last opened presentation and normal/maximized window state
-- [ ] Optional recent documents menu
+- [x] Recent presentations menu
 - [x] Standalone HTML export and Reveal.js print-view PDF export
 - [x] HTML and PDF export verified by the user and Linux CI
-- [ ] Add direct browser integration
+- [x] Open presentation in default browser
 - [x] Translucent edit mode with adjustable opacity
 - [ ] Optional compositor-specific floating/always-on-top integration
 - [x] Desktop entry, original icon, Markdown association and local Arch PKGBUILD
-- [ ] Validate Arch package installation and publish to AUR
+- [x] Validate initial Arch package installation on CachyOS
+- [x] Prepare AUR metadata and submission instructions
+- [ ] Publish to AUR
 - [ ] Flatpak / AppImage packages
+- [ ] Capture a current desktop screenshot and validate the revised toolbar/fullscreen
 
-This is an initial implementation, not a release. Preview currently reloads the
+This is a release candidate, not yet a tagged stable release. Preview currently reloads the
 generated HTML after a real change, rather than patching the Reveal.js DOM.
 External asset changes may require pressing Reload; only the Markdown file is
 watched. The preview executes local presentation HTML/JavaScript, so open

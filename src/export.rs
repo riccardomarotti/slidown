@@ -1,6 +1,10 @@
 //! Export the same rendered Reveal.js document used for the live preview.
 use crate::{pdf, render};
-use std::{io::Write, path::Path};
+use std::{
+    env, fs, io::Write,
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime},
+};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Format {
@@ -46,10 +50,56 @@ pub fn save(source: &Path, theme: &str, destination: &Path, format: Format) -> R
     Ok(rendered.warnings)
 }
 
+/// Keep browser snapshots outside the window's preview directory so that
+/// refreshing a tab still works after Slidown closes. Cache files are private
+/// and old snapshots are pruned on subsequent browser launches.
+pub fn browser_snapshot(source: &Path, theme: &str) -> Result<PathBuf, String> {
+    let cache = env::var_os("XDG_CACHE_HOME").map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .ok_or("No user cache directory")?
+        .join("slidown/browser");
+    fs::create_dir_all(&cache).map_err(|error| error.to_string())?;
+    prune_browser_snapshots(&cache);
+    let rendered = render::generate(source, theme)?;
+    write_snapshot(&cache, &rendered.html)
+}
+
+fn write_snapshot(cache: &Path, html: &str) -> Result<PathBuf, String> {
+    let mut file = tempfile::Builder::new()
+        .prefix("deck-").suffix(".html").tempfile_in(cache)
+        .map_err(|error| error.to_string())?;
+    file.write_all(html.as_bytes()).map_err(|error| error.to_string())?;
+    file.as_file().sync_all().map_err(|error| error.to_string())?;
+    let (_, path) = file.keep().map_err(|error| error.error.to_string())?;
+    Ok(path)
+}
+
+fn prune_browser_snapshots(cache: &Path) {
+    let Ok(entries) = fs::read_dir(cache) else { return };
+    let now = SystemTime::now();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !(name.starts_with("deck-") && name.ends_with(".html")) {
+            continue;
+        }
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let age = entry.metadata().ok()
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|modified| now.duration_since(modified).ok());
+        if age.is_some_and(|age| age > Duration::from_secs(7 * 24 * 60 * 60)) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, process::Command};
+    use std::process::Command;
 
     #[test]
     fn html_export_embeds_presentation_and_does_not_touch_source() {
@@ -82,6 +132,18 @@ mod tests {
         fs::write(&target, "keep this").unwrap();
         assert!(save(&dir.path().join("missing.md"), "white", &target, Format::Html).is_err());
         assert_eq!(fs::read_to_string(&target).unwrap(), "keep this");
+    }
+
+    #[test]
+    fn browser_snapshots_are_independent_and_survive_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = write_snapshot(dir.path(), "<html>First</html>").unwrap();
+        let second = write_snapshot(dir.path(), "<html>Second</html>").unwrap();
+        assert_ne!(first, second);
+        assert_eq!(fs::read_to_string(first).unwrap(), "<html>First</html>");
+        assert_eq!(fs::read_to_string(second).unwrap(), "<html>Second</html>");
+        prune_browser_snapshots(dir.path());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 
     // Explicitly enabled in CI; Chromium is optional for normal desktop use.
