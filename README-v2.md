@@ -33,6 +33,9 @@ git submodule update --init --recursive
 
 Run without an argument to choose a local Markdown file. Open that file in your
 preferred editor and save changes; the preview follows the first modified slide.
+Use `#` for horizontal slides, `##` for vertical slides within the current
+horizontal group, and `###` for subheadings inside a slide. Slidown explicitly
+sets Pandoc's slide level to 2 so the layout is not inferred from the document.
 F11 toggles fullscreen; Escape exits fullscreen or edit mode.
 Use **Edit mode** (F2) for a translucent preview with an adjustable opacity
 slider (80% by default). Entering fullscreen disables translucency. Keep the

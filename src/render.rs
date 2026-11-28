@@ -61,7 +61,9 @@ pub fn generate(path: &Path, theme: &str) -> Result<Rendered, String> {
     // leave the input file and any neighboring HTML file untouched.
     let output = Command::new("pandoc")
         .current_dir(parent)
-        .args(["--from=markdown", "--to=revealjs", "--standalone", "--embed-resources"])
+        // A fixed level makes # horizontal and ## vertical, even when
+        // a level-one heading is immediately followed by content.
+        .args(["--from=markdown", "--to=revealjs", "--standalone", "--embed-resources", "--slide-level=2"])
         .args(["-V", "hash=true", "-V", "transition=slide"])
         .arg("-V")
         .arg(format!("theme={theme}"))
@@ -91,9 +93,43 @@ mod tests {
         fs::write(dir.path().join("figure.svg"), r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="blue"/></svg>"#).unwrap();
         fs::write(&input, "# Introduction\n\nHello\n\n# Picture\n\n![A figure](figure.svg)\n").unwrap();
         let output = generate(&input, "white").expect("Pandoc and initialized Reveal.js submodule required");
-        assert_eq!(output.slides.len(), 2);
+        assert_eq!(
+            output.slides.iter().map(|slide| slide.position).collect::<Vec<_>>(),
+            vec![
+                slides::Position { horizontal: 0, vertical: 0 },
+                slides::Position { horizontal: 1, vertical: 0 },
+            ]
+        );
         assert!(output.html.contains("Reveal.initialize"));
         assert!(output.html.contains("data:image/svg+xml"));
         assert!(!dir.path().join("example.html").exists());
+    }
+
+    #[test]
+    fn pandoc_renders_vertical_slides_and_detects_their_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("vertical.md");
+        let source = "# Welcome\n\nIntro.\n\n# Group\n\nParent content.\n\n## First vertical\n\nFirst body.\n\n## Second vertical\n\nSecond body.\n\n### Subheading\n\nNot a new slide.\n\n# End\n\nEnd content.\n";
+        fs::write(&input, source).unwrap();
+        let before = generate(&input, "white").expect("Pandoc and Reveal.js required");
+        let positions: Vec<_> = before.slides.iter().map(|slide| slide.position).collect();
+        use crate::slides::Position;
+        assert_eq!(
+            positions,
+            vec![
+                Position { horizontal: 0, vertical: 0 },
+                Position { horizontal: 1, vertical: 0 },
+                Position { horizontal: 1, vertical: 1 },
+                Position { horizontal: 1, vertical: 2 },
+                Position { horizontal: 2, vertical: 0 },
+            ]
+        );
+
+        fs::write(&input, source.replace("Second body.", "Updated body.")).unwrap();
+        let after = generate(&input, "white").unwrap();
+        assert_eq!(
+            slides::first_change(&before.slides, &after.slides),
+            Some(Position { horizontal: 1, vertical: 2 })
+        );
     }
 }
