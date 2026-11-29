@@ -72,7 +72,9 @@ fn generate_with_library(path: &Path, theme: &str, library: Option<&themes::Libr
         .current_dir(parent)
         // A fixed level makes # horizontal and ## vertical, even when
         // a level-one heading is immediately followed by content.
-        .args(["--from=markdown", "--to=revealjs", "--standalone", "--embed-resources", "--slide-level=2"])
+        // Pandoc otherwise wraps long CSS hrefs at spaces before embedding
+        // them, turning valid stylesheet paths into filenames with newlines.
+        .args(["--from=markdown", "--to=revealjs", "--standalone", "--embed-resources", "--slide-level=2", "--wrap=none"])
         .args(["-V", "hash=true", "-V", "transition=slide"])
         .arg("--lua-filter")
         .arg(filter.path())
