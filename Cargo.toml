@@ -25,3 +25,9 @@ url = "2"
 name = "slidown"
 path = "src/main.rs"
 required-features = ["gui"]
+
+[[test]]
+name = "webkit_preview"
+path = "tests/webkit_preview.rs"
+harness = false
+required-features = ["gui"]

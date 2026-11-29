@@ -4,10 +4,10 @@ on:
   push:
     branches: [slidown-2, master, main]
     tags: ['v2.*']
-    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'data/**', 'packaging/**', 'reveal.js', '.github/workflows/rust.yml']
+    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'tests/**', 'data/**', 'packaging/**', 'reveal.js', '.github/workflows/rust.yml']
   pull_request:
     branches: [master, main]
-    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'data/**', 'packaging/**', 'reveal.js', '.github/workflows/rust.yml']
+    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'tests/**', 'data/**', 'packaging/**', 'reveal.js', '.github/workflows/rust.yml']
   workflow_dispatch:
 
 permissions:
@@ -56,4 +56,4 @@ jobs:
           # Only this isolated test of locally generated HTML bypasses the WebKit sandbox.
           # The application and distributed packages retain normal sandboxing.
           WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1'
-        run: xvfb-run -a cargo test --bin slidown web_preview::tests::file_backed_preview_applies_base_and_renders_recurring_bands -- --test-threads=1
+        run: xvfb-run -a cargo test --test webkit_preview
