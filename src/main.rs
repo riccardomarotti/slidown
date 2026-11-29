@@ -29,6 +29,7 @@ struct Session {
     pending: Option<Instant>,
     revision: u64,
     running: bool,
+    force_reload: bool,
     tx: Sender<RenderMessage>,
     rx: Receiver<RenderMessage>,
     rendered: Option<Rendered>,
@@ -43,7 +44,7 @@ impl Session {
         let (tx, rx) = mpsc::channel();
         Ok(Self {
             path: None, theme: themes::DOCUMENT.into(), updating_themes: false, watcher: None, watch_error: None, config_error: None,
-            pending: None, revision: 0, running: false, tx, rx,
+            pending: None, revision: 0, running: false, force_reload: false, tx, rx,
             rendered: None, preview: None, temp: tempfile::tempdir()?, web, status,
         })
     }
@@ -54,6 +55,11 @@ impl Session {
             self.pending = Some(Instant::now() + DEBOUNCE);
             self.status.set_text("Updating preview…");
         }
+    }
+
+    fn queue_reload(&mut self) {
+        self.force_reload = true;
+        self.queue();
     }
 
     fn tick(&mut self) {
@@ -85,7 +91,7 @@ impl Session {
 
     fn display(&mut self, revision: u64, rendered: Rendered) {
         let unchanged = self.rendered.as_ref().is_some_and(|old| old.html == rendered.html);
-        if !unchanged {
+        if self.force_reload || !unchanged {
             let target = self.rendered.as_ref()
                 .and_then(|old| slides::first_change(&old.slides, &rendered.slides))
                 .map(|position| position.fragment())
@@ -99,12 +105,16 @@ impl Session {
                 self.status.set_text(&format!("Could not write preview: {error}"));
                 return;
             }
+            self.force_reload = false;
             if let Some(previous) = self.preview.replace(path) {
                 let _ = fs::remove_file(previous);
             }
         }
 
         let mut message = format!("{} slides · Live preview", rendered.slides.len());
+        if let Some(effective) = rendered.effective_theme() {
+            message.push_str(&format!(" · {}", themes::label(&effective)));
+        }
         if self.watch_error.is_some() {
             message.push_str(" · File monitoring unavailable; use Reload");
         }
@@ -214,9 +224,9 @@ fn refresh_theme_dropdown(state: &Rc<RefCell<Session>>, dropdown: &gtk::DropDown
     state.borrow_mut().updating_themes = false;
 }
 
-fn apply_theme(state: &Rc<RefCell<Session>>, theme: &str) {
+fn apply_theme(state: &Rc<RefCell<Session>>, theme: &str, force: bool) {
     let mut session = state.borrow_mut();
-    if session.updating_themes || session.theme == theme {
+    if session.updating_themes || (!force && session.theme == theme) {
         return;
     }
     let Some(path) = session.path.clone() else { return };
@@ -225,7 +235,7 @@ fn apply_theme(state: &Rc<RefCell<Session>>, theme: &str) {
         .and_then(|store| store.save_theme(&path, theme))
         .err()
         .map(|error| error.to_string());
-    session.queue();
+    session.queue_reload();
 }
 
 fn request_export(
@@ -399,9 +409,8 @@ fn theme_menu(
         let weak_dropdown = weak_dropdown.clone();
         let result = theme_editor::open(&window, &selected, move |id| {
             if let (Some(state), Some(dropdown)) = (weak_state.upgrade(), weak_dropdown.upgrade()) {
-                apply_theme(&state, &id);
+                apply_theme(&state, &id, true);
                 refresh_theme_dropdown(&state, &dropdown);
-                state.borrow_mut().queue();
             }
         });
         if let Err(error) = result {
@@ -437,7 +446,7 @@ fn theme_menu(
                     .map_err(|error| error.to_string()));
             match result {
                 Ok(id) => {
-                    apply_theme(&state, &id);
+                    apply_theme(&state, &id, true);
                     refresh_theme_dropdown(&state, &dropdown);
                     if state.borrow().path.is_none() {
                         state.borrow().status.set_text(&format!("Imported {}", themes::label(&id)));
@@ -742,7 +751,7 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
             if let Some(dropdown) = weak_theme.upgrade() {
                 refresh_theme_dropdown(&state, &dropdown);
             }
-            state.borrow_mut().queue();
+            state.borrow_mut().queue_reload();
         }
     });
 
@@ -750,7 +759,7 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     theme.connect_selected_notify(move |dropdown| {
         if let (Some(state), Some(item)) = (weak.upgrade(), dropdown.selected_item()) {
             if let Ok(item) = item.downcast::<gtk::StringObject>() {
-                apply_theme(&state, &themes::selection_from_label(item.string().as_str()));
+                apply_theme(&state, &themes::selection_from_label(item.string().as_str()), false);
             }
         }
     });

@@ -64,7 +64,8 @@ pub fn generate(path: &Path, theme: &str) -> Result<Rendered, String> {
     generate_with_library(path, theme, library.as_ref())
 }
 
-fn generate_with_library(path: &Path, theme: &str, library: Option<&themes::Library>) -> Result<Rendered, String> {
+/// Render using a particular theme library (also used by integration tests).
+pub fn generate_with_library(path: &Path, theme: &str, library: Option<&themes::Library>) -> Result<Rendered, String> {
     generate_internal(path, theme, library, None)
 }
 
@@ -217,7 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn document_yaml_css_is_embedded_and_builtin_selection_can_override_yaml() {
+    fn document_yaml_css_is_embedded_only_in_document_mode() {
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("deck.md");
         fs::write(dir.path().join("local.css"), ":root { --slidown-local-test: 12345; }").unwrap();
@@ -227,13 +228,13 @@ mod tests {
         assert_eq!(yaml.effective_theme().as_deref(), Some("night"));
         assert_eq!(explicit.effective_theme().as_deref(), Some("white"));
         assert!(embedded_css(&yaml.html).contains("--slidown-local-test"));
-        assert!(embedded_css(&explicit.html).contains("--slidown-local-test"));
+        assert!(!embedded_css(&explicit.html).contains("--slidown-local-test"));
         assert_ne!(yaml.html, explicit.html);
         assert!(!yaml.warnings.contains("Could not fetch resource"), "{}", yaml.warnings);
     }
 
     #[test]
-    fn custom_theme_works_from_selector_and_yaml_and_keeps_document_css() {
+    fn custom_theme_works_from_selector_and_yaml_with_correct_precedence() {
         let dir = tempfile::tempdir().unwrap();
         let library = themes::Library::new(dir.path().join("themes with spaces"));
         library.ensure_directory().unwrap();
@@ -245,7 +246,7 @@ mod tests {
             let rendered = generate_with_library(&input, selection, Some(&library)).unwrap();
             let css = embedded_css(&rendered.html);
             assert!(css.contains("--slidown-company-test"), "custom stylesheet was not embedded");
-            assert!(css.contains("--slidown-local-test"), "document stylesheet was not embedded");
+            assert_eq!(css.contains("--slidown-local-test"), selection == themes::DOCUMENT, "incorrect document CSS precedence");
             assert!(!rendered.warnings.contains("Could not fetch resource"), "{}", rendered.warnings);
         }
         let explicit = generate_with_library(&input, "white", Some(&library)).unwrap();
@@ -282,7 +283,7 @@ mod tests {
         let input = dir.path().join("deck.md");
         fs::write(dir.path().join("logo.svg"), r#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><rect width="80" height="20" fill="blue"/></svg>"#).unwrap();
         fs::write(&input, "---\ntitle: Product\nslidown:\n  header:\n    left: 'R&D <Company>'\n    logo: logo.svg\n  footer:\n    right: '{slide} / {total}'\n---\n\n# Opening\n\nHello.\n\n## Details {.no-footer}\n\nWorld.\n").unwrap();
-        let rendered = generate(&input, "white").unwrap();
+        let rendered = generate(&input, themes::DOCUMENT).unwrap();
         let doc = scraper::Html::parse_document(&rendered.html);
         let sel = |s: &str| scraper::Selector::parse(s).unwrap();
         let root = doc.select(&sel("#slidown-chrome-config")).next().unwrap();
@@ -298,7 +299,7 @@ mod tests {
     }
 
     #[test]
-    fn yaml_overrides_theme_bands_and_drafts_share_the_same_rendering() {
+    fn document_mode_preserves_yaml_bands_and_explicit_selection_uses_theme_bands() {
         let dir = tempfile::tempdir().unwrap();
         let library = themes::Library::new(dir.path().join("themes"));
         let input = dir.path().join("deck.md");
@@ -307,18 +308,55 @@ mod tests {
         draft.chrome.footer.right = "Theme footer".into();
         let css = draft.css().unwrap();
         library.save_css("custom:company", &css, None).unwrap();
-        fs::write(&input, "---\nslidown:\n  header: false\n  footer:\n    center: Document footer\n---\n\n# Opening\n\nHello.\n").unwrap();
+        fs::write(&input, "---\ntheme: 'custom:company'\nslidown:\n  header: false\n  footer:\n    center: Document footer\n---\n\n# Opening\n\nHello.\n").unwrap();
+        let selector = scraper::Selector::parse("#slidown-chrome-config").unwrap();
+        let document = generate_with_library(&input, themes::DOCUMENT, Some(&library)).unwrap();
+        let html = scraper::Html::parse_document(&document.html);
+        let text = html.select(&selector).next().unwrap().text().collect::<String>();
+        assert!(text.contains("Document footer"));
+        assert!(!text.contains("Theme header"));
+        assert!(!text.contains("Theme footer"));
         for rendered in [
             generate_with_library(&input, "custom:company", Some(&library)).unwrap(),
             generate_theme_preview(&input, &css, &library).unwrap(),
         ] {
             let doc = scraper::Html::parse_document(&rendered.html);
-            let selector = scraper::Selector::parse("#slidown-chrome-config").unwrap();
-            let root = doc.select(&selector).next().unwrap();
-            let text = root.text().collect::<String>();
-            assert!(text.contains("Document footer"));
-            assert!(!text.contains("Theme header"));
-            assert!(!text.contains("Theme footer"));
+            let text = doc.select(&selector).next().unwrap().text().collect::<String>();
+            assert!(!text.contains("Document footer"));
+            assert!(text.contains("Theme header"));
+            assert!(text.contains("Theme footer"));
         }
+        let preset = generate_with_library(&input, "night", Some(&library)).unwrap();
+        assert!(scraper::Html::parse_document(&preset.html).select(&selector).next().is_none());
+    }
+
+    #[test]
+    fn resaving_selected_theme_renders_new_styles_and_bands() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = themes::Library::new(dir.path().join("themes"));
+        let input = dir.path().join("deck.md");
+        fs::write(dir.path().join("local.css"), ":root { --r-background-color: #abcdef; }").unwrap();
+        fs::write(&input, "---\ntheme: white\ncss: local.css\nslidown:\n  footer:\n    left: Document footer\n---\n\n# Sample\n\nText.\n").unwrap();
+        let id = "custom:company";
+        let mut draft = crate::theme_draft::Draft::new("white");
+        draft.visual.background = "#112233".into();
+        draft.chrome.footer.left = "Old footer".into();
+        let old_css = draft.css().unwrap();
+        library.save_css(id, &old_css, None).unwrap();
+        let old = generate_with_library(&input, id, Some(&library)).unwrap();
+        draft.base = "night".into();
+        draft.visual.background = "#445566".into();
+        draft.chrome.footer.left = "New footer".into();
+        let new_css = draft.css().unwrap();
+        library.save_css(id, &new_css, Some(&old_css)).unwrap();
+        let new = generate_with_library(&input, id, Some(&library)).unwrap();
+        assert_eq!(new.effective_theme().as_deref(), Some(id));
+        assert!(embedded_css(&old.html).contains("--r-background-color: #112233"));
+        assert!(embedded_css(&new.html).contains("--r-background-color: #445566"));
+        assert!(!embedded_css(&new.html).contains("#abcdef"));
+        assert!(new.html.contains("New footer"));
+        assert!(!new.html.contains("Old footer"));
+        assert!(!new.html.contains("Document footer"));
+        assert_ne!(old.html, new.html);
     }
 }

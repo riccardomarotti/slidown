@@ -179,7 +179,7 @@ mod tests {
         let source = dir.path().join("deck.md");
         let target = dir.path().join("deck.pdf");
         fs::write(&source, "---\nslidown:\n  header:\n    left: HEADERMARK\n    hide_first: true\n  footer:\n    center: 'FOOTERMARK {slide}/{total}'\n---\n\n# Opening\n\nAlpha body.\n\n## Vertical\n\nBeta body.\n\n# Closing {.no-footer}\n\nGamma body.\n").unwrap();
-        save(&source, "white", &target, Format::Pdf).unwrap();
+        save(&source, crate::themes::DOCUMENT, &target, Format::Pdf).unwrap();
         let output = Command::new("pdftotext").arg("-layout").arg(&target).arg("-").output().unwrap();
         assert!(output.status.success());
         let text = String::from_utf8_lossy(&output.stdout);

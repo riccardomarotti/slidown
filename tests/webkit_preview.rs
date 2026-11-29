@@ -49,7 +49,8 @@ fn main() {
     fs::write(library.root().join("logo.svg"),
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><rect width="80" height="20" fill="blue"/></svg>"#).unwrap();
     let source = dir.path().join("sample.md");
-    fs::write(&source, "# First\n\nHello.\n\n# Second\n\nWorld.\n").unwrap();
+    fs::write(dir.path().join("document.css"), ":root { --r-background-color: #abcdef; }").unwrap();
+    fs::write(&source, "---\ntheme: white\ncss: document.css\nslidown:\n  footer:\n    left: Document footer\n---\n\n# First\n\nHello.\n\n# Second\n\nWorld.\n").unwrap();
 
     let web = WebView::new();
     let window = gtk::Window::builder().default_width(400).default_height(650).child(&web).build();
@@ -58,9 +59,13 @@ fn main() {
     draft.chrome.header.left = "HEADERMARK".into();
     draft.chrome.header.logo = "logo.svg".into();
     draft.chrome.footer.right = "FOOTERMARK {slide}/{total}".into();
+    let mut previous = None::<String>;
     for (base, background) in [("white", "rgb(255, 255, 255)"), ("night", "rgb(17, 17, 17)")] {
         draft.base = base.into();
-        let rendered = render::generate_theme_preview(&source, &draft.css().unwrap(), &library).unwrap();
+        let css = draft.css().unwrap();
+        library.save_css("custom:smoke-test", &css, previous.as_deref()).unwrap();
+        let rendered = render::generate_with_library(&source, "custom:smoke-test", Some(&library)).unwrap();
+        previous = Some(css);
         let path = dir.path().join(format!("{base}.html"));
         load(&web, &path, &rendered.html, "/0/0").unwrap();
 
@@ -82,6 +87,22 @@ fn main() {
             assert_eq!(observed[key], true, "{base}: {observed}; {last_error}");
         }
         println!("{base}: background, header, footer and logo verified");
+    }
+    // Presets and Document mode must also switch the effective background.
+    for (selection, background) in [("black", "rgb(25, 25, 25)"), (themes::DOCUMENT, "rgb(171, 205, 239)")] {
+        let rendered = render::generate_with_library(&source, selection, Some(&library)).unwrap();
+        let path = dir.path().join(format!("selection-{selection}.html"));
+        load(&web, &path, &rendered.html, "/0/0").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(35);
+        let mut observed = Value::Null;
+        while Instant::now() < deadline {
+            if let Ok(value) = inspect(&web) {
+                observed = value;
+                if observed["background"] == background && observed["ready"] == true { break; }
+            }
+            spin_until(Instant::now() + Duration::from_millis(100), || false);
+        }
+        assert_eq!(observed["background"], background, "{selection}: {observed}");
     }
     // Release the view and drain its pending GTK events on the same thread
     // that initialized GTK and WebKit. Do not bypass normal process teardown.

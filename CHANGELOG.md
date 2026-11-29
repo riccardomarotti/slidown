@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Fixed
+- Explicit theme selections override document-level CSS and recurring bands; Document (YAML) restores authored settings.
+- Reload the live WebView after Save & Apply, even for the already-selected theme.
 - Suggest unused names for new custom themes and ask for confirmation before replacing another existing theme.
 - Share Reveal's scaled canvas for screen header/footer positioning instead of calculating a separate transform.
 - Load Theme Editor previews via unique local HTML files, matching the main WebKit window and export path.

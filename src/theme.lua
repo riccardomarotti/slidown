@@ -12,6 +12,12 @@ local builtin = {
 
 function Meta(meta)
   local saved_chrome, theme_root
+  -- A toolbar selection overrides the entire visual theme. Keep authored
+  -- CSS and band overrides only when following Document (YAML).
+  if selected ~= "document" or preview ~= "" then
+    meta.css = nil
+    meta.slidown = nil
+  end
   local theme = selected
   if theme == "document" then
     theme = meta.theme and pandoc.utils.stringify(meta.theme) or "white"
@@ -40,7 +46,7 @@ function Meta(meta)
     -- Plain imported CSS keeps the historical white base.
     local base = first:match("^/%* slidown%-base: ([a-z%-]+) %*/$")
     meta.theme = pandoc.MetaString(builtin[base] and base or "white")
-    -- Preserve document CSS and append the selected overlay after it.
+    -- In Document mode append the installed theme after authored CSS.
     local styles = pandoc.MetaList({})
     if meta.css then
       if pandoc.utils.type(meta.css) == "List" then

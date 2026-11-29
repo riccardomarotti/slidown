@@ -86,9 +86,10 @@ The committed Cargo lockfile pins Rust dependencies. Stable packages will use a 
 
 Select **Document (YAML)** in the toolbar to follow the Markdown's metadata.
 This is the default for new presentations; if no theme is specified, white is
-used. An explicitly selected toolbar theme overrides the YAML `theme` field;
-existing saved selections are preserved. Standard Pandoc `css` metadata is
-still applied in every mode.
+used. An explicit toolbar selection (preset or custom theme) overrides the
+document's visual theme, including YAML `theme`, `css`, and Slidown
+header/footer configuration. Choose Document (YAML) to restore the document's
+own settings. The Markdown file is never changed.
 
 ```yaml
 ---
@@ -158,8 +159,9 @@ presentations. A logo selected in the GUI remains a reference to its original
 file; copying a theme alone does not copy the logo. Relative logo paths in
 installed themes resolve alongside the CSS. Portable asset bundles are planned.
 
-A presentation can define or replace either band in its own YAML, regardless
-of the selected theme:
+In **Document (YAML)** mode, a presentation can define or replace either
+band in its own YAML. Explicit preset/custom selections use their own bands
+instead:
 
 ```yaml
 ---
@@ -184,7 +186,7 @@ slidown:
 ---
 ```
 
-YAML logos are relative to the Markdown document. Setting `header: false`
+In Document mode, YAML logos are relative to the Markdown document. Setting `header: false`
 or `footer: false` disables the corresponding saved band; `slidown: false`
 disables both. Use `# Heading {.no-header}`, `{.no-footer}` or
 `{.no-chrome}` to omit bands from individual slides (or a vertical stack).
