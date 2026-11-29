@@ -47,4 +47,13 @@ jobs:
       - name: Build desktop application and test
         run: cargo test --all-targets && cargo build
       - name: Test real WebKitGTK preview under Xvfb
-        run: xvfb-run -a env SLIDOWN_TEST_WEBKIT=1 GSK_RENDERER=cairo cargo test --bin slidown web_preview::tests::file_backed_preview_applies_base_and_renders_recurring_bands -- --test-threads=1
+        env:
+          SLIDOWN_TEST_WEBKIT: '1'
+          GSK_RENDERER: cairo
+          GTK_A11Y: none
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          # Hosted runner blocks bubblewrap network namespace setup (RTM_NEWADDR).
+          # Only this isolated test of locally generated HTML bypasses the WebKit sandbox.
+          # The application and distributed packages retain normal sandboxing.
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1'
+        run: xvfb-run -a cargo test --bin slidown web_preview::tests::file_backed_preview_applies_base_and_renders_recurring_bands -- --test-threads=1
