@@ -1,0 +1,16 @@
+/* Example Reveal.js 6 overlay. No external assets are needed. */
+:root {
+  --r-background: #f5f7fb;
+  --r-background-color: #f5f7fb;
+  --r-main-color: #26374b;
+  --r-heading-color: #204e85;
+  --r-main-font: "Inter", "DejaVu Sans", sans-serif;
+  --r-heading-font: var(--r-main-font);
+  --r-main-font-size: 36px;
+  --r-heading-text-transform: none;
+  --r-heading-font-weight: 600;
+  --r-link-color: #204e85;
+}
+.reveal .slides section {
+  line-height: 1.4;
+}

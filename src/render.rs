@@ -1,9 +1,7 @@
-use crate::slides::{self, Slide};
-use std::{env, path::{Path, PathBuf}, process::Command};
+use crate::{slides::{self, Slide}, themes};
+use std::{env, io::Write, path::{Path, PathBuf}, process::Command};
 
-pub const THEMES: &[&str] = &[
-    "white", "black", "league", "beige", "sky", "night", "serif", "simple", "solarized",
-];
+pub use crate::themes::BUILTIN as THEMES;
 
 pub struct Rendered {
     pub html: String,
@@ -52,10 +50,21 @@ pub fn reveal_dir() -> Result<PathBuf, String> {
 }
 
 pub fn generate(path: &Path, theme: &str) -> Result<Rendered, String> {
+    let library = themes::Library::user().ok();
+    generate_with_library(path, theme, library.as_ref())
+}
+
+fn generate_with_library(path: &Path, theme: &str, library: Option<&themes::Library>) -> Result<Rendered, String> {
     let path = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
     let parent = path.parent().ok_or("Presentation has no parent directory")?;
     let reveal = reveal_dir()?;
-    let theme = if THEMES.contains(&theme) { theme } else { "white" };
+    if !themes::valid_selection(theme) {
+        return Err(format!("Unknown theme selection: {theme}"));
+    }
+    let mut filter = tempfile::Builder::new().suffix(".lua").tempfile()
+        .map_err(|e| format!("Could not create theme filter: {e}"))?;
+    filter.write_all(include_bytes!("theme.lua")).map_err(|e| e.to_string())?;
+    filter.as_file().sync_all().map_err(|e| e.to_string())?;
 
     // Work in the source directory so Markdown-relative assets resolve, but
     // leave the input file and any neighboring HTML file untouched.
@@ -65,8 +74,10 @@ pub fn generate(path: &Path, theme: &str) -> Result<Rendered, String> {
         // a level-one heading is immediately followed by content.
         .args(["--from=markdown", "--to=revealjs", "--standalone", "--embed-resources", "--slide-level=2"])
         .args(["-V", "hash=true", "-V", "transition=slide"])
-        .arg("-V")
-        .arg(format!("theme={theme}"))
+        .arg("--lua-filter")
+        .arg(filter.path())
+        .env("SLIDOWN_THEME_SELECTION", theme)
+        .env("SLIDOWN_THEME_DIRECTORY", library.map(|library| library.root()).unwrap_or(Path::new("")))
         .arg("-V")
         .arg(format!("revealjs-url={}", reveal.display()))
         .arg(&path)
@@ -131,5 +142,64 @@ mod tests {
             slides::first_change(&before.slides, &after.slides),
             Some(Position { horizontal: 1, vertical: 2 })
         );
+    }
+
+    // Pandoc embeds stylesheet links as data URLs or inline CSS depending
+    // on its version. Inspect either representation.
+    fn embedded_css(html: &str) -> String {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        let document = scraper::Html::parse_document(html);
+        let mut css = String::new();
+        for style in document.select(&scraper::Selector::parse("style").unwrap()) {
+            css.push_str(&style.text().collect::<String>());
+        }
+        for link in document.select(&scraper::Selector::parse("link[rel=stylesheet]").unwrap()) {
+            if let Some(href) = link.value().attr("href") {
+                if let Some((header, data)) = href.split_once(',') {
+                    if header.starts_with("data:text/css") && header.contains(";base64") {
+                        if let Ok(bytes) = STANDARD.decode(data) {
+                            css.push_str(&String::from_utf8_lossy(&bytes));
+                        }
+                    }
+                }
+            }
+        }
+        css
+    }
+
+    #[test]
+    fn document_yaml_css_is_embedded_and_builtin_selection_can_override_yaml() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("deck.md");
+        fs::write(dir.path().join("local.css"), ":root { --slidown-local-test: 12345; }").unwrap();
+        fs::write(&input, "---\ntheme: night\ncss: local.css\n---\n\n# Welcome\n\nHello.\n").unwrap();
+        let yaml = generate_with_library(&input, themes::DOCUMENT, None).unwrap();
+        let explicit = generate_with_library(&input, "white", None).unwrap();
+        assert!(embedded_css(&yaml.html).contains("--slidown-local-test"));
+        assert!(embedded_css(&explicit.html).contains("--slidown-local-test"));
+        assert_ne!(yaml.html, explicit.html);
+        assert!(!yaml.warnings.contains("Could not fetch resource"), "{}", yaml.warnings);
+    }
+
+    #[test]
+    fn custom_theme_works_from_selector_and_yaml_and_keeps_document_css() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = themes::Library::new(dir.path().join("themes with spaces"));
+        library.ensure_directory().unwrap();
+        fs::write(library.path("custom:company").unwrap(), ":root { --slidown-company-test: 12345; }").unwrap();
+        fs::write(dir.path().join("local.css"), ":root { --slidown-local-test: 67890; }").unwrap();
+        let input = dir.path().join("deck.md");
+        fs::write(&input, "---\ntheme: 'custom:company'\ncss:\n  - local.css\n---\n\n# Welcome\n\nHello.\n").unwrap();
+        for selection in [themes::DOCUMENT, "custom:company"] {
+            let rendered = generate_with_library(&input, selection, Some(&library)).unwrap();
+            let css = embedded_css(&rendered.html);
+            assert!(css.contains("--slidown-company-test"), "custom stylesheet was not embedded");
+            assert!(css.contains("--slidown-local-test"), "document stylesheet was not embedded");
+            assert!(!rendered.warnings.contains("Could not fetch resource"), "{}", rendered.warnings);
+        }
+        let explicit = generate_with_library(&input, "white", Some(&library)).unwrap();
+        assert!(!embedded_css(&explicit.html).contains("--slidown-company-test"));
+        let error = generate_with_library(&input, "custom:missing", Some(&library)).err().unwrap();
+        assert!(error.contains("custom theme not found"), "{error}");
     }
 }

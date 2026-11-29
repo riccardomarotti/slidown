@@ -1,5 +1,5 @@
 use gtk::{gio, glib, prelude::*};
-use slidown::{config::{Store, WindowState}, export::{self, Format}, render::{self, Rendered, THEMES}, slides};
+use slidown::{config::{Store, WindowState}, export::{self, Format}, render::{self, Rendered}, slides, themes};
 use std::{
     cell::{Cell, RefCell},
     fs,
@@ -19,6 +19,7 @@ type RenderMessage = (u64, Result<Rendered, String>);
 struct Session {
     path: Option<PathBuf>,
     theme: String,
+    updating_themes: bool,
     watcher: Option<gio::FileMonitor>,
     watch_error: Option<String>,
     config_error: Option<String>,
@@ -38,7 +39,7 @@ impl Session {
     fn new(web: WebView, status: gtk::Label) -> std::io::Result<Self> {
         let (tx, rx) = mpsc::channel();
         Ok(Self {
-            path: None, theme: "white".into(), watcher: None, watch_error: None, config_error: None,
+            path: None, theme: themes::DOCUMENT.into(), updating_themes: false, watcher: None, watch_error: None, config_error: None,
             pending: None, revision: 0, running: false, tx, rx,
             rendered: None, preview: None, temp: tempfile::tempdir()?, web, status,
         })
@@ -142,14 +143,13 @@ fn open_document(
     let Some(parent) = path.parent().map(|p| p.to_path_buf()) else { return };
     let (theme, mut config_error) = match Store::user().and_then(|store| store.theme(&path)) {
         Ok(theme) => (theme, None),
-        Err(error) => ("white".into(), Some(error.to_string())),
+        Err(error) => (themes::DOCUMENT.into(), Some(error.to_string())),
     };
     if path.is_file() {
         if let Err(error) = Store::user().and_then(|store| store.remember_document(&path)) {
             config_error = Some(error.to_string());
         }
     }
-    let selected = THEMES.iter().position(|candidate| *candidate == theme.as_str()).unwrap_or(0) as u32;
     let mut session = state.borrow_mut();
     if let Some(watcher) = session.watcher.take() {
         watcher.cancel();
@@ -187,8 +187,44 @@ fn open_document(
     // GTK property notifications run synchronously; release the RefCell before
     // selecting the saved theme. The callback sees that the theme is unchanged.
     drop(session);
-    theme_dropdown.set_selected(selected);
+    refresh_theme_dropdown(state, theme_dropdown);
     theme_dropdown.set_sensitive(true);
+}
+
+fn refresh_theme_dropdown(state: &Rc<RefCell<Session>>, dropdown: &gtk::DropDown) {
+    let mut choices = themes::Library::user().and_then(|library| library.selections())
+        .unwrap_or_else(|_| themes::default_selections());
+    let selected_id = {
+        let mut session = state.borrow_mut();
+        session.updating_themes = true;
+        session.theme.clone()
+    };
+    // Keep the saved ID even if its CSS has been moved or deleted, so the
+    // renderer can report a missing theme rather than silently change it.
+    if !choices.contains(&selected_id) {
+        choices.push(selected_id.clone());
+    }
+    let selected = choices.iter().position(|id| id == &selected_id).unwrap_or(0) as u32;
+    let labels: Vec<String> = choices.iter().map(|id| themes::label(id)).collect();
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let model = gtk::StringList::new(&labels);
+    dropdown.set_model(Some(&model));
+    dropdown.set_selected(selected);
+    state.borrow_mut().updating_themes = false;
+}
+
+fn apply_theme(state: &Rc<RefCell<Session>>, theme: &str) {
+    let mut session = state.borrow_mut();
+    if session.updating_themes || session.theme == theme {
+        return;
+    }
+    let Some(path) = session.path.clone() else { return };
+    session.theme = theme.into();
+    session.config_error = Store::user()
+        .and_then(|store| store.save_theme(&path, theme))
+        .err()
+        .map(|error| error.to_string());
+    session.queue();
 }
 
 fn request_export(
@@ -326,6 +362,129 @@ fn open_in_browser(state: &Rc<RefCell<Session>>, button: &gtk::Button) {
     });
 }
 
+fn theme_menu(
+    state: &Rc<RefCell<Session>>,
+    window: &gtk::ApplicationWindow,
+    dropdown: &gtk::DropDown,
+) -> gtk::MenuButton {
+    let menu = gtk::MenuButton::new();
+    menu.set_icon_name("preferences-desktop-theme-symbolic");
+    menu.set_tooltip_text(Some("Manage custom CSS themes"));
+    let popover = gtk::Popover::new();
+    let actions = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    actions.set_margin_top(6);
+    actions.set_margin_bottom(6);
+    actions.set_margin_start(6);
+    actions.set_margin_end(6);
+
+    let import = gtk::Button::with_label("Import CSS theme…");
+    let weak = Rc::downgrade(state);
+    let weak_window = window.downgrade();
+    let weak_dropdown = dropdown.downgrade();
+    let weak_popover = popover.downgrade();
+    import.connect_clicked(move |_| {
+        if let Some(popover) = weak_popover.upgrade() { popover.popdown(); }
+        let Some(window) = weak_window.upgrade() else { return };
+        let dialog = gtk::FileDialog::builder().title("Import CSS theme").modal(true).build();
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("CSS stylesheets"));
+        filter.add_pattern("*.css");
+        filter.add_pattern("*.CSS");
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        dialog.set_filters(Some(&filters));
+        let weak = weak.clone();
+        let weak_dropdown = weak_dropdown.clone();
+        let weak_window = weak_window.clone();
+        dialog.open(Some(&window), gio::Cancellable::NONE, move |result| {
+            let Ok(file) = result else { return };
+            let (Some(state), Some(dropdown)) = (weak.upgrade(), weak_dropdown.upgrade()) else { return };
+            let result = file.path().ok_or_else(|| "Choose a local CSS file".to_string())
+                .and_then(|path| themes::Library::user().and_then(|library| library.import(&path))
+                    .map_err(|error| error.to_string()));
+            match result {
+                Ok(id) => {
+                    apply_theme(&state, &id);
+                    refresh_theme_dropdown(&state, &dropdown);
+                    if state.borrow().path.is_none() {
+                        state.borrow().status.set_text(&format!("Imported {}", themes::label(&id)));
+                    }
+                }
+                Err(error) => {
+                    if let Some(window) = weak_window.upgrade() {
+                        gtk::AlertDialog::builder().message("Could not import theme")
+                            .detail(error).build().show(Some(&window));
+                    }
+                }
+            }
+        });
+    });
+    actions.append(&import);
+
+    let export = gtk::Button::with_label("Export selected CSS theme…");
+    let weak = Rc::downgrade(state);
+    let weak_window = window.downgrade();
+    let weak_popover = popover.downgrade();
+    export.connect_clicked(move |_| {
+        if let Some(popover) = weak_popover.upgrade() { popover.popdown(); }
+        let (Some(state), Some(window)) = (weak.upgrade(), weak_window.upgrade()) else { return };
+        let id = state.borrow().theme.clone();
+        let Some(name) = themes::custom_name(&id) else { return };
+        let dialog = gtk::FileDialog::builder().title("Export CSS theme").modal(true).build();
+        dialog.set_initial_name(Some(&format!("{name}.css")));
+        let weak_window = weak_window.clone();
+        let weak = Rc::downgrade(&state);
+        dialog.save(Some(&window), gio::Cancellable::NONE, move |result| {
+            let Ok(file) = result else { return };
+            let result = file.path().ok_or_else(|| "Choose a local CSS destination".to_string())
+                .and_then(|path| themes::Library::user().and_then(|library| library.export(&id, &path))
+                    .map_err(|error| error.to_string()));
+            match result {
+                Ok(()) => {
+                    if let Some(state) = weak.upgrade() {
+                        state.borrow().status.set_text("Exported custom CSS theme");
+                    }
+                }
+                Err(error) => {
+                    if let Some(window) = weak_window.upgrade() {
+                        gtk::AlertDialog::builder().message("Could not export theme")
+                            .detail(error).build().show(Some(&window));
+                    }
+                }
+            }
+        });
+    });
+    let weak = Rc::downgrade(state);
+    let weak_export = export.downgrade();
+    popover.connect_show(move |_| {
+        if let (Some(state), Some(export)) = (weak.upgrade(), weak_export.upgrade()) {
+            export.set_sensitive(themes::custom_name(&state.borrow().theme).is_some());
+        }
+    });
+    actions.append(&export);
+
+    let folder = gtk::Button::with_label("Open themes folder");
+    let weak = Rc::downgrade(state);
+    let weak_popover = popover.downgrade();
+    folder.connect_clicked(move |_| {
+        if let Some(popover) = weak_popover.upgrade() { popover.popdown(); }
+        let result = themes::Library::user().and_then(|library| {
+            library.ensure_directory()?;
+            Ok(gio::File::for_path(library.root()).uri())
+        }).map_err(|error| error.to_string()).and_then(|uri| {
+            gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE)
+                .map_err(|error| error.to_string())
+        });
+        if let (Err(error), Some(state)) = (result, weak.upgrade()) {
+            state.borrow().status.set_text(&format!("Could not open themes folder: {error}"));
+        }
+    });
+    actions.append(&folder);
+    popover.set_child(Some(&actions));
+    menu.set_popover(Some(&popover));
+    menu
+}
+
 fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     let window_state = Store::user().and_then(|store| store.window_state()).unwrap_or_default();
     let window = gtk::ApplicationWindow::builder()
@@ -409,9 +568,11 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     }
     export_popover.set_child(Some(&export_actions));
     export_menu.set_popover(Some(&export_popover));
-    let theme = gtk::DropDown::from_strings(THEMES);
+    let theme = gtk::DropDown::from_strings(&[]);
+    refresh_theme_dropdown(&state, &theme);
+    let manage_themes = theme_menu(&state, &window, &theme);
     theme.set_sensitive(false);
-    theme.set_tooltip_text(Some("Presentation theme"));
+    theme.set_tooltip_text(Some("Presentation theme; Document (YAML) follows the Markdown metadata"));
     let edit_mode = gtk::ToggleButton::new();
     edit_mode.set_icon_name("view-reveal-symbolic");
     edit_mode.set_tooltip_text(Some("Translucent edit mode (F2)"));
@@ -474,6 +635,7 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     header.pack_start(&browser);
     header.pack_start(&export_menu);
     header.pack_end(&fullscreen);
+    header.pack_end(&manage_themes);
     header.pack_end(&theme);
     header.pack_end(&edit_mode);
     window.set_titlebar(Some(&header));
@@ -540,26 +702,22 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     });
 
     let weak = Rc::downgrade(&state);
+    let weak_theme = theme.downgrade();
     reload.connect_clicked(move |_| {
         if let Some(state) = weak.upgrade() {
+            if let Some(dropdown) = weak_theme.upgrade() {
+                refresh_theme_dropdown(&state, &dropdown);
+            }
             state.borrow_mut().queue();
         }
     });
 
     let weak = Rc::downgrade(&state);
     theme.connect_selected_notify(move |dropdown| {
-        if let (Some(state), Some(theme)) = (weak.upgrade(), THEMES.get(dropdown.selected() as usize)) {
-            let mut session = state.borrow_mut();
-            if session.theme == *theme {
-                return;
+        if let (Some(state), Some(item)) = (weak.upgrade(), dropdown.selected_item()) {
+            if let Ok(item) = item.downcast::<gtk::StringObject>() {
+                apply_theme(&state, &themes::selection_from_label(item.string().as_str()));
             }
-            let Some(path) = session.path.clone() else { return };
-            session.theme = (*theme).into();
-            session.config_error = Store::user()
-                .and_then(|store| store.save_theme(&path, theme))
-                .err()
-                .map(|error| error.to_string());
-            session.queue();
         }
     });
 

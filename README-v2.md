@@ -82,6 +82,49 @@ installed successfully on CachyOS and is published on the AUR.
 See [AUR packaging instructions](packaging/arch/README.md).
 The committed Cargo lockfile pins Rust dependencies. Stable packages will use a release tag.
 
+## Custom themes
+
+Select **Document (YAML)** in the toolbar to follow the Markdown's metadata.
+This is the default for new presentations; if no theme is specified, white is
+used. An explicitly selected toolbar theme overrides the YAML `theme` field;
+existing saved selections are preserved. Standard Pandoc `css` metadata is
+still applied in every mode.
+
+```yaml
+---
+theme: white
+css: company.css
+---
+```
+
+The CSS file is relative to the Markdown document, so this setup is portable.
+For example, open [examples/custom-theme.md](examples/custom-theme.md) with
+**Document (YAML)** selected. The renderer embeds CSS and supported resources
+through Pandoc; browser and PDF export use the same rendering path.
+
+For reusable personal themes, use the **Manage custom CSS themes** toolbar
+menu to import a CSS file, export the selected custom theme, or open the
+themes directory (`$XDG_CONFIG_HOME/slidown/themes/`, normally
+`~/.config/slidown/themes/`). Imported files appear as **Custom: name** in the
+theme selector and overlay the white Reveal.js base. All 14 bundled Reveal.js
+6 themes are also available. Imported names must contain only letters,
+numbers, underscores or hyphens; existing themes are never silently overwritten.
+
+To refer to an installed custom theme from YAML, use:
+
+```yaml
+---
+theme: "custom:company"
+---
+```
+
+For portability between computers, prefer the relative `css` approach above.
+Import/export copies the CSS file itself, not separate images or font files.
+Use embedded/data URLs or keep required assets alongside the theme; asset
+bundling is planned for portable templates. Edit CSS in your preferred editor
+and press Reload to refresh both the theme list and preview. External CSS
+files are not yet monitored automatically.
+
 ## Browser and export
 
 **Open in web browser** renders the current saved source and theme and opens
@@ -152,6 +195,10 @@ SLIDOWN_TEST_PDF=1 cargo test --no-default-features
 - [x] Initial preview, theme switching, fullscreen and live updates tested on Wayland (CachyOS/Umbriel)
 - [ ] Validate new edit mode visually on Wayland
 - [x] Persist per-document themes (compatible with Slidown 1)
+- [x] Custom CSS theme library, import/export and YAML theme selection
+- [ ] Visual theme editor
+- [ ] Recurring headers and footers
+- [ ] Portable presentation templates with bundled assets
 - [x] Restore last opened presentation and normal/maximized window state
 - [x] Recent presentations menu
 - [x] Standalone HTML export and Reveal.js print-view PDF export

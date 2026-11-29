@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- User CSS theme library with import/export and per-document theme selection.
+- Document (YAML) mode, including native Pandoc CSS metadata and named installed custom themes.
+- All 14 bundled Reveal.js 6 themes, with custom styles shared by preview, HTML, browser and PDF.
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)

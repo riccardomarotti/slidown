@@ -11,7 +11,7 @@ X11.
 ## Features
 
 - Live preview with automatic navigation to the edited slide.
-- Horizontal and vertical slides, themes and speaker notes.
+- Horizontal and vertical slides, built-in and custom CSS themes, and speaker notes.
 - Translucent editing mode and distraction-free fullscreen.
 - Recent presentations, per-document themes and restored window state.
 - Open in the browser, standalone HTML export and PDF export using Reveal.js.
@@ -80,6 +80,21 @@ More content.
 Press F2 to toggle translucent editing mode and F11 for fullscreen. Escape exits
 either mode. On Wayland, keeping a window above an external editor is controlled
 by your compositor.
+
+## Custom themes
+
+Choose **Document (YAML)** in the theme selector to follow the Markdown:
+
+```yaml
+---
+theme: white
+css: company.css
+---
+```
+
+Or import reusable CSS themes using the toolbar's theme management menu.
+See the [custom theme example](examples/custom-theme.md) and
+[developer guide](README-v2.md#custom-themes).
 
 ## Project status
 

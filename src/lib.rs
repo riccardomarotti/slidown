@@ -3,3 +3,4 @@ pub mod export;
 mod pdf;
 pub mod render;
 pub mod slides;
+pub mod themes;

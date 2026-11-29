@@ -1,0 +1,171 @@
+//! User-installed Reveal.js CSS themes. A theme ID is stable across sessions;
+//! the document itself can also select a theme through Pandoc's YAML metadata.
+use std::{
+    env, fs, io::{self, Write},
+    path::{Path, PathBuf},
+};
+
+pub const DOCUMENT: &str = "document";
+pub const BUILTIN: &[&str] = &[
+    "white", "black", "league", "beige", "sky", "night", "serif", "simple",
+    "solarized", "blood", "moon", "dracula", "black-contrast", "white-contrast",
+];
+const CUSTOM_PREFIX: &str = "custom:";
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 80 &&
+        name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+pub fn custom_name(id: &str) -> Option<&str> {
+    id.strip_prefix(CUSTOM_PREFIX).filter(|name| valid_name(name))
+}
+
+pub fn valid_selection(id: &str) -> bool {
+    id == DOCUMENT || BUILTIN.contains(&id) || custom_name(id).is_some()
+}
+
+pub fn label(id: &str) -> String {
+    if id == DOCUMENT {
+        "Document (YAML)".into()
+    } else if let Some(name) = custom_name(id) {
+        format!("Custom: {name}")
+    } else {
+        id.into()
+    }
+}
+
+pub fn selection_from_label(label: &str) -> String {
+    if label == "Document (YAML)" {
+        DOCUMENT.into()
+    } else if let Some(name) = label.strip_prefix("Custom: ") {
+        format!("{CUSTOM_PREFIX}{name}")
+    } else {
+        label.into()
+    }
+}
+
+pub struct Library {
+    root: PathBuf,
+}
+
+impl Library {
+    pub fn new(root: PathBuf) -> Self {
+        Self { root }
+    }
+
+    pub fn user() -> io::Result<Self> {
+        let root = env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "No user config directory"))?;
+        Ok(Self::new(root.join("slidown/themes")))
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn ensure_directory(&self) -> io::Result<()> {
+        fs::create_dir_all(&self.root)
+    }
+
+    pub fn path(&self, id: &str) -> io::Result<PathBuf> {
+        let name = custom_name(id)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Select a custom CSS theme"))?;
+        Ok(self.root.join(format!("{name}.css")))
+    }
+
+    pub fn selections(&self) -> io::Result<Vec<String>> {
+        let mut selections = default_selections();
+        let entries = match fs::read_dir(&self.root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(selections),
+            Err(error) => return Err(error),
+        };
+        let mut custom = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("css") || !path.is_file() {
+                continue;
+            }
+            if let Some(name) = path.file_stem().and_then(|s| s.to_str()).filter(|name| valid_name(name)) {
+                custom.push(format!("{CUSTOM_PREFIX}{name}"));
+            }
+        }
+        custom.sort();
+        selections.extend(custom);
+        Ok(selections)
+    }
+
+    /// Import a CSS file without overwriting an existing theme. Relative
+    /// resource bundling is intentionally reserved for portable templates.
+    pub fn import(&self, source: &Path) -> io::Result<String> {
+        if !source.extension().and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("css")) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Choose a CSS file"));
+        }
+        let name = source.file_stem().and_then(|s| s.to_str()).filter(|name| valid_name(name))
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput,
+                "Theme names must contain only ASCII letters, numbers, hyphens or underscores (1–80 characters)"))?;
+        let id = format!("{CUSTOM_PREFIX}{name}");
+        let css = fs::read_to_string(source)?;
+        self.ensure_directory()?;
+        let mut file = tempfile::NamedTempFile::new_in(&self.root)?;
+        file.write_all(css.as_bytes())?;
+        file.as_file().sync_all()?;
+        file.persist_noclobber(self.path(&id)?).map_err(|err| err.error)?;
+        Ok(id)
+    }
+
+    pub fn export(&self, id: &str, destination: &Path) -> io::Result<()> {
+        let css = fs::read(self.path(id)?)?;
+        let parent = destination.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let mut file = tempfile::NamedTempFile::new_in(parent)?;
+        file.write_all(&css)?;
+        file.as_file().sync_all()?;
+        file.persist(destination).map_err(|err| err.error)?;
+        Ok(())
+    }
+}
+
+pub fn default_selections() -> Vec<String> {
+    std::iter::once(DOCUMENT).chain(BUILTIN.iter().copied()).map(str::to_owned).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_ids_are_safe_and_distinct_from_builtins() {
+        assert_eq!(custom_name("custom:white"), Some("white"));
+        for id in ["custom:", "custom:../outside", "custom:a/b", "custom:a.b", "custom:á", "unknown"] {
+            assert!(!valid_selection(id), "{id}");
+        }
+        for id in default_selections().into_iter().chain(["custom:company".into()]) {
+            assert!(valid_selection(&id));
+            assert_eq!(selection_from_label(&label(&id)), id);
+        }
+    }
+
+    #[test]
+    fn import_list_export_and_preserve_existing_theme() {
+        let temp = tempfile::tempdir().unwrap();
+        let library = Library::new(temp.path().join("themes"));
+        let source = temp.path().join("company.css");
+        let target = temp.path().join("export.css");
+        fs::write(&source, ":root { --r-main-color: navy; }").unwrap();
+        assert_eq!(library.selections().unwrap(), default_selections());
+        let id = library.import(&source).unwrap();
+        assert_eq!(id, "custom:company");
+        assert!(library.selections().unwrap().contains(&id));
+        fs::write(&source, "replacement").unwrap();
+        assert_eq!(library.import(&source).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        library.export(&id, &target).unwrap();
+        assert_eq!(fs::read_to_string(target).unwrap(), ":root { --r-main-color: navy; }");
+        assert!(library.export("white", &source).is_err());
+    }
+}

@@ -1,5 +1,5 @@
 //! Per-document preferences, compatible with Slidown 1's Linux JSON config.
-use crate::render::THEMES;
+use crate::themes;
 const MAX_RECENT: usize = 10;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -75,9 +75,9 @@ impl Store {
     pub fn theme(&self, document: &Path) -> io::Result<String> {
         let config = self.read()?;
         Ok(config.presentations.get(&Self::key(document))
-            .filter(|theme| THEMES.contains(&theme.as_str()))
+            .filter(|theme| themes::valid_selection(theme))
             .cloned()
-            .unwrap_or_else(|| "white".into()))
+            .unwrap_or_else(|| themes::DOCUMENT.into()))
     }
 
     /// Ignore a missing, non-local or no-longer-existing last document.
@@ -131,7 +131,7 @@ impl Store {
     }
 
     pub fn save_theme(&self, document: &Path, theme: &str) -> io::Result<()> {
-        if !THEMES.contains(&theme) {
+        if !themes::valid_selection(theme) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "Unknown theme"));
         }
         // Reload on each write so different windows do not overwrite each
@@ -163,7 +163,7 @@ mod tests {
         let store = Store { path: temp.path().join("slidown/config.json") };
         let a = temp.path().join("a.md");
         let b = temp.path().join("b.md");
-        assert_eq!(store.theme(&a).unwrap(), "white");
+        assert_eq!(store.theme(&a).unwrap(), themes::DOCUMENT);
         store.save_theme(&a, "night").unwrap();
         store.save_theme(&b, "solarized").unwrap();
         let reopened = Store { path: store.path.clone() };
@@ -203,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    fn unknown_theme_falls_back_to_white() {
+    fn unknown_theme_falls_back_to_document() {
         let temp = tempfile::tempdir().unwrap();
         let store = Store { path: temp.path().join("config.json") };
         let document = temp.path().join("a.md");
@@ -211,7 +211,7 @@ mod tests {
         fs::write(&store.path, serde_json::to_vec(&serde_json::json!({
             "presentations": { (key): "nonexistent" }
         })).unwrap()).unwrap();
-        assert_eq!(store.theme(&document).unwrap(), "white");
+        assert_eq!(store.theme(&document).unwrap(), themes::DOCUMENT);
         assert!(store.save_theme(&document, "nonexistent").is_err());
     }
 
@@ -300,5 +300,17 @@ mod tests {
             "last_presentation": document
         })).unwrap()).unwrap();
         assert_eq!(store.recent_documents().unwrap(), vec![document]);
+    }
+
+    #[test]
+    fn custom_and_document_theme_selections_are_persisted() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store { path: temp.path().join("config.json") };
+        let document = temp.path().join("deck.md");
+        store.save_theme(&document, "custom:company").unwrap();
+        assert_eq!(store.theme(&document).unwrap(), "custom:company");
+        store.save_theme(&document, themes::DOCUMENT).unwrap();
+        assert_eq!(store.theme(&document).unwrap(), themes::DOCUMENT);
+        assert!(store.save_theme(&document, "custom:../outside").is_err());
     }
 }
