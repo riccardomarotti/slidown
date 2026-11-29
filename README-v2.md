@@ -138,7 +138,8 @@ Nonempty visual overrides and advanced CSS still take precedence over the
 bundled base.
 
 Use **Save & Apply** to save the theme and select it for the current document.
-Change the name to save a copy; existing unrelated files are not overwritten.
+New themes receive an unused suggested name. Change the name to save a copy;
+replacing another existing theme requires explicit confirmation.
 Cancel discards unsaved changes. Themes remain ordinary CSS with Slidown
 metadata comments. When using such a CSS file directly in another Markdown
 document, specify its corresponding bundled base in YAML as well.

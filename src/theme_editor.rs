@@ -123,6 +123,11 @@ fn labeled(grid: &gtk::Grid, row: i32, title: &str, widget: &impl IsA<gtk::Widge
     grid.attach(widget, 1, row, 1, 1);
 }
 
+fn show_save_error(dialog: &gtk::Window, error: &str) {
+    gtk::AlertDialog::builder().message("Could not save theme")
+        .detail(error).build().show(Some(dialog));
+}
+
 pub fn open(parent: &gtk::ApplicationWindow, selected: &str, on_saved: impl Fn(String) + 'static) -> Result<(), String> {
     let library = themes::Library::user().map_err(|e| e.to_string())?;
     library.ensure_directory().map_err(|e| e.to_string())?;
@@ -148,7 +153,11 @@ pub fn open(parent: &gtk::ApplicationWindow, selected: &str, on_saved: impl Fn(S
     let grid = gtk::Grid::builder().column_spacing(12).row_spacing(8).build();
     let name = gtk::Entry::new();
     name.set_hexpand(true);
-    name.set_text(themes::custom_name(selected).unwrap_or("my-theme"));
+    let initial_name = match themes::custom_name(selected) {
+        Some(name) => name.to_owned(),
+        None => library.available_name("my-theme").map_err(|e| e.to_string())?,
+    };
+    name.set_text(&initial_name);
     labeled(&grid, 0, "Theme name", &name);
     let base = gtk::DropDown::from_strings(themes::BUILTIN);
     base.set_selected(themes::BUILTIN.iter().position(|v| *v == draft.base.as_str()).unwrap_or(0) as u32);
@@ -294,17 +303,63 @@ pub fn open(parent: &gtk::ApplicationWindow, selected: &str, on_saved: impl Fn(S
     let weak = dialog.downgrade();
     cancel.connect_clicked(move |_| { if let Some(dialog) = weak.upgrade() { dialog.close(); } });
     let weak = dialog.downgrade();
+    let library = Rc::new(library);
+    let on_saved = Rc::new(on_saved);
     save.connect_clicked(move |_| {
+        let Some(dialog) = weak.upgrade() else { return };
         let id = format!("custom:{}", name.text().trim());
-        let expected = if id == original_id { original.as_deref() } else { None };
-        let result = controls.draft().css().and_then(|css| library.save_css(&id, &css, expected).map_err(|e| e.to_string()));
-        match result {
-            Ok(()) => { on_saved(id); if let Some(dialog) = weak.upgrade() { dialog.close(); } }
+        if themes::custom_name(&id).is_none() {
+            gtk::AlertDialog::builder().message("Invalid theme name")
+                .detail("Use 1–80 ASCII letters, numbers, hyphens or underscores.")
+                .build().show(Some(&dialog));
+            return;
+        }
+        let css = match controls.draft().css() {
+            Ok(css) => css,
             Err(error) => {
-                if let Some(dialog) = weak.upgrade() {
-                    gtk::AlertDialog::builder().message("Could not save theme").detail(error).build().show(Some(&dialog));
-                }
+                show_save_error(&dialog, &error);
+                return;
             }
+        };
+        let expected = if id == original_id { original.as_deref() } else { None };
+        match library.save_css(&id, &css, expected) {
+            Ok(()) => {
+                on_saved(id);
+                dialog.close();
+            }
+            Err(error) if expected.is_none() && error.kind() == std::io::ErrorKind::AlreadyExists => {
+                // Only replace the exact version the user is consenting to.
+                // A later external change still produces a conflict.
+                let existing = match library.load_css(&id) {
+                    Ok(existing) => existing,
+                    Err(error) => {
+                        show_save_error(&dialog, &error.to_string());
+                        return;
+                    }
+                };
+                let confirm = gtk::AlertDialog::builder()
+                    .message(format!("Replace theme '{}'?", themes::custom_name(&id).unwrap_or("")))
+                    .detail("A theme with this name already exists. Replace it, or cancel and choose another name.")
+                    .modal(true).build();
+                confirm.set_buttons(&["Cancel", "Replace"]);
+                confirm.set_cancel_button(0);
+                confirm.set_default_button(0);
+                let weak = dialog.downgrade();
+                let library = library.clone();
+                let on_saved = on_saved.clone();
+                confirm.choose(Some(&dialog), gio::Cancellable::NONE, move |result| {
+                    if !matches!(result, Ok(1)) { return; }
+                    let Some(dialog) = weak.upgrade() else { return };
+                    match library.save_css(&id, &css, Some(&existing)) {
+                        Ok(()) => {
+                            on_saved(id);
+                            dialog.close();
+                        }
+                        Err(error) => show_save_error(&dialog, &error.to_string()),
+                    }
+                });
+            }
+            Err(error) => show_save_error(&dialog, &error.to_string()),
         }
     });
     dialog.present();

@@ -77,6 +77,31 @@ impl Library {
         Ok(self.root.join(format!("{name}.css")))
     }
 
+    /// Suggest an unused filename without changing the theme library.
+    /// The actual save still uses persist_noclobber to handle races.
+    pub fn available_name(&self, preferred: &str) -> io::Result<String> {
+        if !valid_name(preferred) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Invalid theme name"));
+        }
+        for number in 1..=10_000 {
+            let name = if number == 1 {
+                preferred.to_owned()
+            } else {
+                let suffix = format!("-{number}");
+                // Theme names are ASCII, so slicing at this boundary is safe.
+                let stem = &preferred[..preferred.len().min(80 - suffix.len())];
+                format!("{stem}{suffix}")
+            };
+            let path = self.path(&format!("{CUSTOM_PREFIX}{name}"))?;
+            match fs::symlink_metadata(path) {
+                Ok(_) => continue,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(name),
+                Err(error) => return Err(error),
+            }
+        }
+        Err(io::Error::new(io::ErrorKind::AlreadyExists, "Could not find a free theme name"))
+    }
+
     pub fn selections(&self) -> io::Result<Vec<String>> {
         let mut selections = default_selections();
         let entries = match fs::read_dir(&self.root) {
@@ -190,5 +215,23 @@ mod tests {
         library.export(&id, &target).unwrap();
         assert_eq!(fs::read_to_string(target).unwrap(), ":root { --r-main-color: navy; }");
         assert!(library.export("white", &source).is_err());
+    }
+
+    #[test]
+    fn suggests_unused_names_without_overwriting_existing_themes() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::new(dir.path().join("themes"));
+        assert_eq!(library.available_name("my-theme").unwrap(), "my-theme");
+        library.save_css("custom:my-theme", "original", None).unwrap();
+        assert_eq!(library.available_name("my-theme").unwrap(), "my-theme-2");
+        library.save_css("custom:my-theme-2", "second", None).unwrap();
+        assert_eq!(library.available_name("my-theme").unwrap(), "my-theme-3");
+        assert_eq!(library.load_css("custom:my-theme").unwrap(), "original");
+        assert!(library.available_name("../other").is_err());
+        let long = "x".repeat(80);
+        library.save_css(&format!("custom:{long}"), "long", None).unwrap();
+        let suggested = library.available_name(&long).unwrap();
+        assert_eq!(suggested.len(), 80);
+        assert!(suggested.ends_with("-2"));
     }
 }

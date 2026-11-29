@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- Suggest unused names for new custom themes and ask for confirmation before replacing another existing theme.
 - Share Reveal's scaled canvas for screen header/footer positioning instead of calculating a separate transform.
 - Load Theme Editor previews via unique local HTML files, matching the main WebKit window and export path.
 - Keep slide mode in narrow theme previews and decks with recurring bands.
