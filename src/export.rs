@@ -171,4 +171,22 @@ mod tests {
         assert!(alpha < beta && beta < gamma);
         assert!(!text.contains("Private notes"));
     }
+
+    #[test]
+    fn pdf_repeats_bands_with_slide_numbers_and_honors_opt_out() {
+        if std::env::var("SLIDOWN_TEST_PDF").as_deref() != Ok("1") { return; }
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("deck.md");
+        let target = dir.path().join("deck.pdf");
+        fs::write(&source, "---\nslidown:\n  header:\n    left: HEADERMARK\n    hide_first: true\n  footer:\n    center: 'FOOTERMARK {slide}/{total}'\n---\n\n# Opening\n\nAlpha body.\n\n## Vertical\n\nBeta body.\n\n# Closing {.no-footer}\n\nGamma body.\n").unwrap();
+        save(&source, "white", &target, Format::Pdf).unwrap();
+        let output = Command::new("pdftotext").arg("-layout").arg(&target).arg("-").output().unwrap();
+        assert!(output.status.success());
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(text.matches("HEADERMARK").count(), 2, "{text}");
+        assert_eq!(text.matches("FOOTERMARK").count(), 2, "{text}");
+        assert!(text.contains("FOOTERMARK 1/3"), "{text}");
+        assert!(text.contains("FOOTERMARK 2/3"), "{text}");
+        assert!(!text.contains("FOOTERMARK 3/3"), "{text}");
+    }
 }

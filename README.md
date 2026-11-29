@@ -12,6 +12,7 @@ X11.
 
 - Live preview with automatic navigation to the edited slide.
 - Horizontal and vertical slides, built-in and custom CSS themes, and speaker notes.
+- Recurring headers and footers with logos, metadata and slide numbering.
 - Translucent editing mode and distraction-free fullscreen.
 - Recent presentations, per-document themes and restored window state.
 - Open in the browser, standalone HTML export and PDF export using Reveal.js.
@@ -95,6 +96,8 @@ css: company.css
 Or create reusable themes with the visual Theme Editor or import CSS using the toolbar's theme management menu.
 See the [custom theme example](examples/custom-theme.md) and
 [developer guide](README-v2.md#custom-themes).
+
+See the [company presentation example](examples/company-presentation.md) for reusable headers and footers with logos and slide numbers.
 
 ## Project status
 

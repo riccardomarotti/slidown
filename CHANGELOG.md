@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Configurable headers and footers in themes and document YAML, including logos, dynamic metadata, slide numbering and PDF rendering.
 - Native visual Theme Editor with live sample preview, advanced CSS and reusable base themes.
 - User CSS theme library with import/export and per-document theme selection.
 - Document (YAML) mode, including native Pandoc CSS metadata and named installed custom themes.

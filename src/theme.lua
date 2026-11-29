@@ -11,6 +11,7 @@ local builtin = {
 }
 
 function Meta(meta)
+  local saved_chrome, theme_root
   local theme = selected
   if theme == "document" then
     theme = meta.theme and pandoc.utils.stringify(meta.theme) or "white"
@@ -27,7 +28,14 @@ function Meta(meta)
       error("Slidown: custom theme not found: " .. (name or path))
     end
     local first = file:read("*l") or ""
+    local second = file:read("*l") or ""
     file:close()
+    local json = second:match("^/%* slidown%-chrome: (.*) %*/$")
+    if json then
+      local ok, value = pcall(pandoc.json.decode, json, false)
+      if ok and type(value) == "table" then saved_chrome = value end
+    end
+    theme_root = path:match("^(.*)/[^/]+$")
     -- Visual-editor themes declare a bundled base in a first-line comment.
     -- Plain imported CSS keeps the historical white base.
     local base = first:match("^/%* slidown%-base: ([a-z%-]+) %*/$")
@@ -50,5 +58,6 @@ function Meta(meta)
   else
     error("Slidown: unknown Reveal.js theme: " .. theme)
   end
+  slidown_chrome(meta, saved_chrome, theme_root)
   return meta
 end

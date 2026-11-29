@@ -1,6 +1,6 @@
 //! Plain CSS remains the source of truth. The editor owns only its marked
 //! suffix, leaving imported and manually written CSS untouched.
-use crate::themes;
+use crate::{chrome::Chrome, themes};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +29,7 @@ pub struct Visual {
 pub struct Draft {
     pub base: String,
     pub visual: Visual,
+    pub chrome: Chrome,
     pub advanced: String,
 }
 
@@ -115,6 +116,7 @@ impl Draft {
         Self {
             base: if themes::BUILTIN.contains(&base) { base.into() } else { "white".into() },
             visual: Visual::default(),
+            chrome: Chrome::default(),
             advanced: String::new(),
         }
     }
@@ -128,6 +130,12 @@ impl Draft {
                     draft.base = base.into();
                     rest = body;
                 }
+            }
+        }
+        if let Some((line, body)) = rest.split_once('\n') {
+            if let Some(chrome) = Chrome::parse_comment(line) {
+                draft.chrome = chrome;
+                rest = body;
             }
         }
         // Only remove a suffix if it exactly matches the CSS regenerated
@@ -155,6 +163,7 @@ impl Draft {
             return Err("Choose a bundled base theme".into());
         }
         let mut css = format!("{BASE_PREFIX}{}{END_COMMENT}\n", self.base);
+        css.push_str(&self.chrome.comment()?);
         css.push_str(&self.advanced);
         if !css.ends_with('\n') { css.push('\n'); }
         css.push_str(&self.visual.suffix()?);
@@ -174,6 +183,8 @@ mod tests {
         draft.visual.font = "A \"quoted\" font".into();
         draft.visual.font_size = "38".into();
         draft.visual.heading_transform = "none".into();
+        draft.chrome.header.left = "{title}".into();
+        draft.chrome.footer.right = "{slide}/{total}".into();
         let css = draft.css().unwrap();
         assert!(css.starts_with("/* slidown-base: night */\n"));
         assert!(css.contains("--r-background-color: #123456;"));

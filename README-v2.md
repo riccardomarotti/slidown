@@ -140,6 +140,58 @@ Cancel discards unsaved changes. Themes remain ordinary CSS with Slidown
 metadata comments. When using such a CSS file directly in another Markdown
 document, specify its corresponding bundled base in YAML as well.
 
+### Recurring headers and footers
+
+In the Theme Editor, expand **Header** or **Footer**. Each band has left,
+center and right text, an optional logo with configurable alignment, text
+color and size, horizontal inset, separator and first-slide visibility.
+Empty bands are disabled. Use `{title}`, `{author}`, `{date}`,
+`{slide}` and `{total}` for dynamic document metadata and sequential slide
+numbers (including vertical slides).
+
+The settings are stored in the theme's CSS metadata and are reusable across
+presentations. A logo selected in the GUI remains a reference to its original
+file; copying a theme alone does not copy the logo. Relative logo paths in
+installed themes resolve alongside the CSS. Portable asset bundles are planned.
+
+A presentation can define or replace either band in its own YAML, regardless
+of the selected theme:
+
+```yaml
+---
+title: Project overview
+author: Product team
+date: November 2026
+slidown:
+  header:
+    left: "{title}"
+    right: Internal
+    logo: logo.svg
+    logo_position: left
+    hide_first: true
+  footer:
+    left: Confidential
+    center: "{date}"
+    right: "{slide} / {total}"
+    color: "#365070"
+    font_size: 18
+    inset: 24
+    separator: true
+---
+```
+
+YAML logos are relative to the Markdown document. Setting `header: false`
+or `footer: false` disables the corresponding saved band; `slidown: false`
+disables both. Use `# Heading {.no-header}`, `{.no-footer}` or
+`{.no-chrome}` to omit bands from individual slides (or a vertical stack).
+Bands appear on every normal slide and on Reveal.js PDF pages, including
+vertical slides. They are hidden in overview and scroll view. Slidown
+reserves an outer margin of at least 22% when bands are configured; very
+dense or overflowing slides may still need manual layout adjustments.
+Logos and other supported resources are embedded by Pandoc during HTML/PDF
+rendering. Open [examples/company-presentation.md](examples/company-presentation.md)
+for a complete example.
+
 ## Browser and export
 
 **Open in web browser** renders the current saved source and theme and opens
@@ -212,7 +264,7 @@ SLIDOWN_TEST_PDF=1 cargo test --no-default-features
 - [x] Persist per-document themes (compatible with Slidown 1)
 - [x] Custom CSS theme library, import/export and YAML theme selection
 - [x] Visual theme editor
-- [ ] Recurring headers and footers
+- [x] Recurring headers and footers
 - [ ] Portable presentation templates with bundled assets
 - [x] Restore last opened presentation and normal/maximized window state
 - [x] Recent presentations menu

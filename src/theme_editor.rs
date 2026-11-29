@@ -1,6 +1,6 @@
 //! Native GTK theme editor with an isolated, debounced Reveal.js preview.
-use gtk::{glib, prelude::*};
-use slidown::{render, theme_draft::{Draft, Visual}, themes};
+use gtk::{gio, glib, prelude::*};
+use slidown::{chrome::{Band, Chrome}, render, theme_draft::{Draft, Visual}, themes};
 use std::{cell::RefCell, rc::Rc, sync::mpsc, thread, time::{Duration, Instant}};
 use webkit6::{prelude::*, WebView};
 
@@ -8,6 +8,8 @@ struct Controls {
     base: gtk::DropDown,
     entries: Vec<gtk::Entry>,
     advanced: gtk::TextBuffer,
+    header: BandControls,
+    footer: BandControls,
 }
 
 impl Controls {
@@ -16,6 +18,7 @@ impl Controls {
         Draft {
             base: themes::BUILTIN.get(self.base.selected() as usize).unwrap_or(&"white").to_string(),
             advanced: self.advanced.text(&self.advanced.start_iter(), &self.advanced.end_iter(), true).to_string(),
+            chrome: Chrome { header: self.header.band(), footer: self.footer.band() },
             visual: Visual {
                 background: v[0].clone(), foreground: v[1].clone(), heading_color: v[2].clone(),
                 link_color: v[3].clone(), font: v[4].clone(), heading_font: v[5].clone(),
@@ -24,6 +27,93 @@ impl Controls {
             },
         }
     }
+}
+
+struct BandControls {
+    entries: Vec<gtk::Entry>,
+    position: gtk::DropDown,
+    hide_first: gtk::CheckButton,
+    separator: gtk::CheckButton,
+}
+
+impl BandControls {
+    fn band(&self) -> Band {
+        let v: Vec<String> = self.entries.iter().map(|entry| entry.text().to_string()).collect();
+        Band {
+            left: v[0].clone(), center: v[1].clone(), right: v[2].clone(),
+            logo: v[3].trim().to_owned(), color: v[4].clone(),
+            font_size: v[5].clone(), inset: v[6].clone(),
+            logo_position: ["left", "center", "right"].get(self.position.selected() as usize)
+                .unwrap_or(&"left").to_string(),
+            hide_first: self.hide_first.is_active(),
+            separator: self.separator.is_active(),
+        }
+    }
+}
+
+fn band_controls(parent: &gtk::Window, title: &str, band: Band) -> (gtk::Expander, BandControls) {
+    let expander = gtk::Expander::new(Some(title));
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    content.set_margin_top(8);
+    let grid = gtk::Grid::builder().column_spacing(10).row_spacing(8).build();
+    let fields = [
+        ("Left", "{title}", band.left),
+        ("Center", "{author}", band.center),
+        ("Right", "{slide} / {total}", band.right),
+        ("Logo", "Image file (optional)", band.logo),
+        ("Color", "#RRGGBB (optional)", band.color),
+        ("Text size (px)", "18", band.font_size),
+        ("Side inset (px)", "24", band.inset),
+    ];
+    let mut entries = Vec::new();
+    for (i, (label, hint, value)) in fields.into_iter().enumerate() {
+        let entry = gtk::Entry::new();
+        entry.set_hexpand(true);
+        entry.set_placeholder_text(Some(hint));
+        entry.set_text(&value);
+        if i == 3 {
+            let browse = gtk::Button::with_label("Browse…");
+            let weak_parent = parent.downgrade();
+            let weak_entry = entry.downgrade();
+            browse.connect_clicked(move |_| {
+                let Some(parent) = weak_parent.upgrade() else { return };
+                let dialog = gtk::FileDialog::builder().title("Choose a logo").modal(true).build();
+                let filter = gtk::FileFilter::new();
+                filter.set_name(Some("Images"));
+                filter.add_mime_type("image/*");
+                let filters = gio::ListStore::new::<gtk::FileFilter>();
+                filters.append(&filter);
+                dialog.set_filters(Some(&filters));
+                let weak_entry = weak_entry.clone();
+                dialog.open(Some(&parent), gio::Cancellable::NONE, move |result| {
+                    if let (Ok(file), Some(entry)) = (result, weak_entry.upgrade()) {
+                        if let Some(path) = file.path() { entry.set_text(&path.to_string_lossy()); }
+                    }
+                });
+            });
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            row.append(&entry); row.append(&browse);
+            labeled(&grid, i as i32, label, &row);
+        } else {
+            labeled(&grid, i as i32, label, &entry);
+        }
+        entries.push(entry);
+    }
+    let position = gtk::DropDown::from_strings(&["Left", "Center", "Right"]);
+    position.set_selected(match band.logo_position.as_str() { "center" => 1, "right" => 2, _ => 0 });
+    labeled(&grid, 7, "Logo alignment", &position);
+    content.append(&grid);
+    let separator = gtk::CheckButton::with_label("Show separator line");
+    separator.set_active(band.separator);
+    let hide_first = gtk::CheckButton::with_label("Hide on first slide");
+    hide_first.set_active(band.hide_first);
+    content.append(&separator);
+    content.append(&hide_first);
+    let hint = gtk::Label::new(Some("Use {title}, {author}, {date}, {slide}, {total}. Leave all text and logo fields empty to disable this band."));
+    hint.set_wrap(true); hint.set_xalign(0.0);
+    content.append(&hint);
+    expander.set_child(Some(&content));
+    (expander, BandControls { entries, position, hide_first, separator })
 }
 
 fn labeled(grid: &gtk::Grid, row: i32, title: &str, widget: &impl IsA<gtk::Widget>) {
@@ -43,7 +133,7 @@ pub fn open(parent: &gtk::ApplicationWindow, selected: &str, on_saved: impl Fn(S
     let original_id = selected.to_owned();
     let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
     let sample = temp.path().join("sample.md");
-    std::fs::write(&sample, "# Theme preview\n\nA sample presentation with **bold** and *italic* text.\n\n- Colors and typography\n- [Example link](https://example.com)\n\n## Details\n\nA vertical slide.\n").map_err(|e| e.to_string())?;
+    std::fs::write(&sample, "---\ntitle: Theme preview\nauthor: Sample author\ndate: 2026\n---\n\n# Typography\n\nA sample presentation with **bold** and *italic* text.\n\n- Colors and typography\n- [Example link](https://example.com)\n\n## Details\n\nA vertical slide.\n").map_err(|e| e.to_string())?;
 
     let dialog = gtk::Window::builder().title("Theme Editor").transient_for(parent)
         .modal(true).default_width(1050).default_height(720).build();
@@ -99,6 +189,10 @@ pub fn open(parent: &gtk::ApplicationWindow, selected: &str, on_saved: impl Fn(S
     form.append(&grid);
     let hint = gtk::Label::new(Some("Leave any field empty to inherit its value. Visual overrides are applied after advanced CSS."));
     hint.set_wrap(true); hint.set_xalign(0.0); form.append(&hint);
+    let (header_section, header) = band_controls(&dialog, "Header", draft.chrome.header);
+    let (footer_section, footer_controls) = band_controls(&dialog, "Footer", draft.chrome.footer);
+    form.append(&header_section);
+    form.append(&footer_section);
     let advanced = gtk::TextView::new();
     advanced.set_monospace(true);
     let buffer = advanced.buffer();
@@ -120,7 +214,7 @@ pub fn open(parent: &gtk::ApplicationWindow, selected: &str, on_saved: impl Fn(S
     let footer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     footer.append(&status); footer.append(&cancel); footer.append(&save); root.append(&footer);
     dialog.set_child(Some(&root));
-    let controls = Rc::new(Controls { base, entries, advanced: buffer });
+    let controls = Rc::new(Controls { base, entries, advanced: buffer, header, footer: footer_controls });
 
     // Poll the small draft state, debounce changes, and keep Pandoc off the GTK thread.
     let (tx, rx) = mpsc::channel::<(u64, Result<String, String>)>();

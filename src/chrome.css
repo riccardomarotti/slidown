@@ -1,0 +1,67 @@
+/* Recurring bands are outside slide content, leaving Reveal's fragment,
+   navigation and change detection logic intact. */
+.slidown-chrome-frame {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+  z-index: 9;
+  overflow: hidden;
+}
+.slidown-chrome-screen {
+  top: 50%;
+  left: 50%;
+  transform-origin: center;
+}
+.reveal.overview .slidown-chrome-screen,
+.reveal.paused .slidown-chrome-screen,
+html.reveal-print .slidown-chrome-screen {
+  display: none !important;
+}
+.reveal .slidown-band {
+  position: absolute;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  left: var(--slidown-inset, 24px);
+  right: var(--slidown-inset, 24px);
+  padding: 8px 0;
+  line-height: 1.2;
+  font-family: var(--r-main-font, sans-serif);
+  font-size: var(--slidown-size, 18px);
+  color: var(--slidown-color, var(--r-main-color, #222));
+  text-align: left;
+}
+.reveal .slidown-header { top: 8px; }
+.reveal .slidown-footer { bottom: 8px; }
+.reveal .slidown-header[data-separator="true"] { border-bottom: 1px solid currentColor; }
+.reveal .slidown-footer[data-separator="true"] { border-top: 1px solid currentColor; }
+.reveal .slidown-band-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.reveal .slidown-band-left { justify-content: flex-start; }
+.reveal .slidown-band-center { justify-content: center; text-align: center; }
+.reveal .slidown-band-right { justify-content: flex-end; text-align: right; }
+.reveal .slidown-band-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reveal .slidown-band-logo {
+  display: block;
+  flex: 0 1 auto;
+  object-fit: contain;
+  width: auto;
+  max-width: 55%;
+  height: calc(var(--slidown-size, 18px) * 1.45);
+  max-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
