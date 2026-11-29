@@ -54,7 +54,15 @@ Preferences from Slidown 1 are preserved, including its last opened document.
 
 ## Arch Linux package (development)
 
-A local, AUR-style VCS package recipe is included. From the repository:
+The [`slidown-git` package](https://aur.archlinux.org/packages/slidown-git) is
+available on the AUR and tracks `master`:
+
+```sh
+yay -S slidown-git
+```
+
+For local development or packaging changes, the PKGBUILD is also included in
+this repository:
 
 ```sh
 cd packaging/arch
@@ -70,9 +78,9 @@ The packaged Reveal.js runtime includes compatibility paths for older Pandoc
 templates. The pinned Reveal.js submodule is fetched separately by makepkg,
 and Cargo dependencies are fetched during `prepare()` before the offline build.
 The AUR metadata is included alongside the PKGBUILD. The package has been
-installed successfully on CachyOS, but is not yet published on the AUR.
-See [AUR submission instructions](packaging/arch/README.md).
-For a reproducible release, commit the Cargo lockfile and pin a release tag.
+installed successfully on CachyOS and is published on the AUR.
+See [AUR packaging instructions](packaging/arch/README.md).
+The committed Cargo lockfile pins Rust dependencies. Stable packages will use a release tag.
 
 ## Browser and export
 
@@ -154,7 +162,8 @@ SLIDOWN_TEST_PDF=1 cargo test --no-default-features
 - [x] Desktop entry, original icon, Markdown association and local Arch PKGBUILD
 - [x] Validate initial Arch package installation on CachyOS
 - [x] Prepare AUR metadata and submission instructions
-- [ ] Publish to AUR
+- [x] Publish `slidown-git` to AUR
+- [ ] Publish a stable `slidown` package
 - [ ] Flatpak / AppImage packages
 - [ ] Capture a current desktop screenshot
 

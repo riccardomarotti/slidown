@@ -19,11 +19,26 @@ X11.
 
 ## Install on Arch Linux / CachyOS
 
-The development PKGBUILD is available in this repository (not yet on the AUR):
+Slidown is available on the AUR as [`slidown-git`](https://aur.archlinux.org/packages/slidown-git),
+which builds the latest development version from `master`.
+
+Using an AUR helper:
 
 ```sh
-git clone https://github.com/riccardomarotti/slidown.git
-cd slidown/packaging/arch
+yay -S slidown-git
+```
+
+Or with Paru:
+
+```sh
+paru -S slidown-git
+```
+
+To install manually without an AUR helper:
+
+```sh
+git clone https://aur.archlinux.org/slidown-git.git
+cd slidown-git
 makepkg -si
 ```
 
