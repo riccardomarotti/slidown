@@ -55,6 +55,22 @@ pub fn generate(path: &Path, theme: &str) -> Result<Rendered, String> {
 }
 
 fn generate_with_library(path: &Path, theme: &str, library: Option<&themes::Library>) -> Result<Rendered, String> {
+    generate_internal(path, theme, library, None)
+}
+
+/// Render an unsaved draft through exactly the same Pandoc path as the
+/// presentation. Keep the temporary stylesheet beside installed themes so
+/// CSS-relative images/fonts resolve as they will after saving.
+pub fn generate_theme_preview(path: &Path, css: &str, library: &themes::Library) -> Result<Rendered, String> {
+    library.ensure_directory().map_err(|e| e.to_string())?;
+    let mut draft = tempfile::Builder::new().prefix(".slidown-preview-").suffix(".css")
+        .tempfile_in(library.root()).map_err(|e| e.to_string())?;
+    draft.write_all(css.as_bytes()).map_err(|e| e.to_string())?;
+    draft.as_file().sync_all().map_err(|e| e.to_string())?;
+    generate_internal(path, themes::DOCUMENT, Some(library), Some(draft.path()))
+}
+
+fn generate_internal(path: &Path, theme: &str, library: Option<&themes::Library>, preview: Option<&Path>) -> Result<Rendered, String> {
     let path = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
     let parent = path.parent().ok_or("Presentation has no parent directory")?;
     let reveal = reveal_dir()?;
@@ -80,6 +96,7 @@ fn generate_with_library(path: &Path, theme: &str, library: Option<&themes::Libr
         .arg(filter.path())
         .env("SLIDOWN_THEME_SELECTION", theme)
         .env("SLIDOWN_THEME_DIRECTORY", library.map(|library| library.root()).unwrap_or(Path::new("")))
+        .env("SLIDOWN_THEME_PREVIEW", preview.unwrap_or(Path::new("")))
         .arg("-V")
         .arg(format!("revealjs-url={}", reveal.display()))
         .arg(&path)
@@ -203,5 +220,24 @@ mod tests {
         assert!(!embedded_css(&explicit.html).contains("--slidown-company-test"));
         let error = generate_with_library(&input, "custom:missing", Some(&library)).err().unwrap();
         assert!(error.contains("custom theme not found"), "{error}");
+    }
+
+    #[test]
+    fn visual_theme_preview_matches_saved_theme_and_does_not_publish_draft() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = themes::Library::new(dir.path().join("themes with spaces"));
+        let input = dir.path().join("deck.md");
+        fs::write(&input, "# Sample\n\nPreview text.\n").unwrap();
+        let mut draft = crate::theme_draft::Draft::new("night");
+        draft.visual.foreground = "#c0ffee".into();
+        let css = draft.css().unwrap();
+        let preview = generate_theme_preview(&input, &css, &library).unwrap();
+        assert_eq!(library.selections().unwrap(), themes::default_selections());
+        library.save_css("custom:sample", &css, None).unwrap();
+        let saved = generate_with_library(&input, "custom:sample", Some(&library)).unwrap();
+        assert!(embedded_css(&preview.html).contains("--r-main-color: #c0ffee"));
+        assert_eq!(embedded_css(&preview.html), embedded_css(&saved.html));
+        let white = generate_with_library(&input, "white", Some(&library)).unwrap();
+        assert_ne!(embedded_css(&white.html), embedded_css(&saved.html));
     }
 }

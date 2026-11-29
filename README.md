@@ -92,7 +92,7 @@ css: company.css
 ---
 ```
 
-Or import reusable CSS themes using the toolbar's theme management menu.
+Or create reusable themes with the visual Theme Editor or import CSS using the toolbar's theme management menu.
 See the [custom theme example](examples/custom-theme.md) and
 [developer guide](README-v2.md#custom-themes).
 

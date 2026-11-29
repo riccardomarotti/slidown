@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Native visual Theme Editor with live sample preview, advanced CSS and reusable base themes.
 - User CSS theme library with import/export and per-document theme selection.
 - Document (YAML) mode, including native Pandoc CSS metadata and named installed custom themes.
 - All 14 bundled Reveal.js 6 themes, with custom styles shared by preview, HTML, browser and PDF.

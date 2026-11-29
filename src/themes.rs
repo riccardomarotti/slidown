@@ -120,6 +120,29 @@ impl Library {
         Ok(id)
     }
 
+    pub fn load_css(&self, id: &str) -> io::Result<String> {
+        fs::read_to_string(self.path(id)?)
+    }
+
+    /// Save a new theme without clobbering another file, or replace an
+    /// existing theme only if its contents still match the opened version.
+    pub fn save_css(&self, id: &str, css: &str, expected: Option<&str>) -> io::Result<()> {
+        let path = self.path(id)?;
+        self.ensure_directory()?;
+        let mut file = tempfile::NamedTempFile::new_in(&self.root)?;
+        file.write_all(css.as_bytes())?;
+        file.as_file().sync_all()?;
+        if let Some(expected) = expected {
+            if fs::read_to_string(&path)? != expected {
+                return Err(io::Error::other("Theme changed on disk; reopen the editor or save under another name"));
+            }
+            file.persist(path).map_err(|error| error.error)?;
+        } else {
+            file.persist_noclobber(path).map_err(|error| error.error)?;
+        }
+        Ok(())
+    }
+
     pub fn export(&self, id: &str, destination: &Path) -> io::Result<()> {
         let css = fs::read(self.path(id)?)?;
         let parent = destination.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));

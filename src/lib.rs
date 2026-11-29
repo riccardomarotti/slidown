@@ -4,3 +4,4 @@ mod pdf;
 pub mod render;
 pub mod slides;
 pub mod themes;
+pub mod theme_draft;

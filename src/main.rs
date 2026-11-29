@@ -11,6 +11,8 @@ use std::{
 };
 use webkit6::{prelude::*, WebView};
 
+mod theme_editor;
+
 const APP_ID: &str = "io.github.riccardomarotti.Slidown";
 const ICON_NAME: &str = "slidown";
 const DEBOUNCE: Duration = Duration::from_millis(180);
@@ -376,6 +378,30 @@ fn theme_menu(
     actions.set_margin_bottom(6);
     actions.set_margin_start(6);
     actions.set_margin_end(6);
+
+    let edit = gtk::Button::with_label("Theme Editor…");
+    let weak = Rc::downgrade(state);
+    let weak_window = window.downgrade();
+    let weak_dropdown = dropdown.downgrade();
+    let weak_popover = popover.downgrade();
+    edit.connect_clicked(move |_| {
+        if let Some(popover) = weak_popover.upgrade() { popover.popdown(); }
+        let (Some(state), Some(window)) = (weak.upgrade(), weak_window.upgrade()) else { return };
+        let selected = state.borrow().theme.clone();
+        let weak_state = Rc::downgrade(&state);
+        let weak_dropdown = weak_dropdown.clone();
+        let result = theme_editor::open(&window, &selected, move |id| {
+            if let (Some(state), Some(dropdown)) = (weak_state.upgrade(), weak_dropdown.upgrade()) {
+                apply_theme(&state, &id);
+                refresh_theme_dropdown(&state, &dropdown);
+                state.borrow_mut().queue();
+            }
+        });
+        if let Err(error) = result {
+            gtk::AlertDialog::builder().message("Could not open Theme Editor").detail(error).build().show(Some(&window));
+        }
+    });
+    actions.append(&edit);
 
     let import = gtk::Button::with_label("Import CSS theme…");
     let weak = Rc::downgrade(state);

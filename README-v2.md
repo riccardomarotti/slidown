@@ -125,6 +125,21 @@ bundling is planned for portable templates. Edit CSS in your preferred editor
 and press Reload to refresh both the theme list and preview. External CSS
 files are not yet monitored automatically.
 
+### Visual Theme Editor
+
+Open **Manage custom CSS themes → Theme Editor**. Start with a bundled base
+or the selected custom theme. Choose colors with GTK color pickers, adjust
+font families, text and H1 sizes, heading case and weight, and block spacing.
+Blank fields inherit their values. Advanced CSS remains editable and is
+preserved; visual controls append overrides after it. A separate sample
+presentation updates through the same Pandoc/Reveal.js renderer.
+
+Use **Save & Apply** to save the theme and select it for the current document.
+Change the name to save a copy; existing unrelated files are not overwritten.
+Cancel discards unsaved changes. Themes remain ordinary CSS with Slidown
+metadata comments. When using such a CSS file directly in another Markdown
+document, specify its corresponding bundled base in YAML as well.
+
 ## Browser and export
 
 **Open in web browser** renders the current saved source and theme and opens
@@ -196,7 +211,7 @@ SLIDOWN_TEST_PDF=1 cargo test --no-default-features
 - [ ] Validate new edit mode visually on Wayland
 - [x] Persist per-document themes (compatible with Slidown 1)
 - [x] Custom CSS theme library, import/export and YAML theme selection
-- [ ] Visual theme editor
+- [x] Visual theme editor
 - [ ] Recurring headers and footers
 - [ ] Portable presentation templates with bundled assets
 - [x] Restore last opened presentation and normal/maximized window state
