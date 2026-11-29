@@ -2,7 +2,20 @@
 -- Text is always escaped, never treated as executable markup.
 local function text(value)
   if value == nil or value == false then return "" end
-  if type(value) == "string" then return value end
+  if type(value) == "string" or type(value) == "number" then return tostring(value) end
+  -- YAML strings are parsed as Markdown inlines by Pandoc. stringify()
+  -- silently discards raw HTML inlines (e.g. "R&D <Company>"). Keep those
+  -- characters as literal text; escape() below makes them inert in HTML.
+  local kind = pandoc.utils.type(value)
+  if kind == "Inlines" then
+    local parts = {}
+    for _, inline in ipairs(value) do parts[#parts + 1] = text(inline) end
+    return table.concat(parts)
+  elseif kind == "Inline" then
+    if value.tag == "RawInline" then return value.text end
+    if value.tag == "Space" or value.tag == "SoftBreak" or value.tag == "LineBreak" then return " " end
+    if value.content then return text(value.content) end
+  end
   return pandoc.utils.stringify(value)
 end
 

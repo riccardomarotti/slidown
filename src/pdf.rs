@@ -225,3 +225,88 @@ pub fn print(html: &str) -> Result<Vec<u8>, String> {
     let _ = cdp.call("Browser.close", json!({}), None);
     Ok(pdf)
 }
+
+
+#[cfg(test)]
+mod screen_tests {
+    use super::*;
+    use crate::{render, theme_draft::Draft, themes};
+
+    // Exercise the real Reveal.js screen layout, not just the generated
+    // markup or print mode. A 400px viewport previously switched to scroll.
+    #[test]
+    fn narrow_theme_preview_shows_bands_logo_and_selected_base() {
+        if env::var("SLIDOWN_TEST_PDF").as_deref() != Ok("1") { return; }
+        let temp = tempfile::tempdir().unwrap();
+        let library = themes::Library::new(temp.path().join("themes"));
+        library.ensure_directory().unwrap();
+        fs::write(library.root().join("logo.svg"),
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><rect width="80" height="20" fill="blue"/></svg>"#).unwrap();
+        let source = temp.path().join("deck.md");
+        fs::write(&source, "# First\n\nHello.\n\n# Second\n\nWorld.\n").unwrap();
+        let mut draft = Draft::new("night");
+        draft.chrome.header.left = "HEADERMARK".into();
+        draft.chrome.header.logo = "logo.svg".into();
+        draft.chrome.footer.right = "FOOTERMARK {slide}/{total}".into();
+        let html = render::generate_theme_preview(&source, &draft.css().unwrap(), &library).unwrap().html;
+        let input = temp.path().join("preview.html");
+        fs::write(&input, html).unwrap();
+        let profile = temp.path().join("chromium-profile");
+        let log = temp.path().join("chromium.log");
+        let mut browser = Browser::start(&profile, &log).unwrap();
+        let (port, endpoint) = browser.endpoint(&profile, &log).unwrap();
+        let mut cdp = Cdp::connect(port, &endpoint).unwrap();
+        let target = cdp.call("Target.createTarget", json!({"url":"about:blank"}), None).unwrap();
+        let target = cdp.call("Target.attachToTarget",
+            json!({"targetId":target["targetId"],"flatten":true}), None).unwrap();
+        let session = target["sessionId"].as_str();
+        cdp.call("Page.enable", json!({}), session).unwrap();
+        cdp.call("Emulation.setDeviceMetricsOverride",
+            json!({"width":400,"height":650,"deviceScaleFactor":1,"mobile":false}), session).unwrap();
+        cdp.call("Page.navigate", json!({"url": Url::from_file_path(input).unwrap().as_str()}), session).unwrap();
+        let expression = r#"
+            (() => {
+                if (!window.Reveal || !Reveal.isReady()) return null;
+                const screen = document.querySelector('.slidown-chrome-screen');
+                const visible = el => {
+                    if (!el || !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0 && r.left >= -1 && r.right <= innerWidth + 1 &&
+                        r.top >= -1 && r.bottom <= innerHeight + 1;
+                };
+                const header = screen && screen.querySelector('.slidown-header');
+                const footer = screen && screen.querySelector('.slidown-footer');
+                const logo = header && header.querySelector('img');
+                return {
+                    scroll: Reveal.isScrollView(),
+                    background: getComputedStyle(document.body).backgroundColor,
+                    header: visible(header) && header.textContent.includes('HEADERMARK'),
+                    footer: visible(footer) && footer.textContent.includes('FOOTERMARK 1/2'),
+                    logo: visible(logo) && logo.complete && logo.naturalWidth > 0
+                };
+            })()
+        "#;
+        let deadline = Instant::now() + LAYOUT_TIMEOUT;
+        let mut observed = Value::Null;
+        while Instant::now() < deadline {
+            if let Ok(result) = cdp.call("Runtime.evaluate",
+                json!({"expression":expression,"returnByValue":true}), session) {
+                observed = result["result"]["value"].clone();
+                if observed["header"] == true && observed["footer"] == true && observed["logo"] == true {
+                    break;
+                }
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(observed, json!({
+            "scroll":false, "background":"rgb(17, 17, 17)",
+            "header":true, "footer":true, "logo":true
+        }));
+        let changed = cdp.call("Runtime.evaluate", json!({
+            "expression":"Reveal.slide(1,0); document.querySelector('.slidown-chrome-screen .slidown-footer').textContent.includes('FOOTERMARK 2/2')",
+            "returnByValue":true
+        }), session).unwrap();
+        assert_eq!(changed["result"]["value"], true);
+        let _ = cdp.call("Browser.close", json!({}), None);
+    }
+}

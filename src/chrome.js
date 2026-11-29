@@ -98,4 +98,10 @@
   window.addEventListener("resize", updateScreen);
   if (Reveal.isReady()) updateScreen();
   if (reveal.querySelector(".pdf-page")) updatePrint();
+  // Some embedded browsers finalize dimensions after the ready event.
+  // Observe the wrapper as well as window resize and slide events.
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(updateScreen);
+    observer.observe(reveal);
+  }
 })();

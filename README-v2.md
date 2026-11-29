@@ -132,7 +132,10 @@ or the selected custom theme. Choose colors with GTK color pickers, adjust
 font families, text and H1 sizes, heading case and weight, and block spacing.
 Blank fields inherit their values. Advanced CSS remains editable and is
 preserved; visual controls append overrides after it. A separate sample
-presentation updates through the same Pandoc/Reveal.js renderer.
+presentation updates through the same Pandoc/Reveal.js renderer. When the
+toolbar follows Document (YAML), the editor starts from the resolved theme.
+Nonempty visual overrides and advanced CSS still take precedence over the
+bundled base.
 
 Use **Save & Apply** to save the theme and select it for the current document.
 Change the name to save a copy; existing unrelated files are not overwritten.
@@ -185,7 +188,9 @@ or `footer: false` disables the corresponding saved band; `slidown: false`
 disables both. Use `# Heading {.no-header}`, `{.no-footer}` or
 `{.no-chrome}` to omit bands from individual slides (or a vertical stack).
 Bands appear on every normal slide and on Reveal.js PDF pages, including
-vertical slides. They are hidden in overview and scroll view. Slidown
+vertical slides. They are hidden in overview and explicit scroll view;
+automatic narrow-window scroll activation is disabled for decks with bands
+and for theme previews. Slidown
 reserves an outer margin of at least 22% when bands are configured; very
 dense or overflowing slides may still need manual layout adjustments.
 Logos and other supported resources are embedded by Pandoc during HTML/PDF

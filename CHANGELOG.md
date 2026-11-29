@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+- Keep slide mode in narrow theme previews and decks with recurring bands.
+- Start the Theme Editor from the resolved YAML theme; preserve literal angle-bracket text in bands.
+
 ### Added
 - Configurable headers and footers in themes and document YAML, including logos, dynamic metadata, slide numbering and PDF rendering.
 - Native visual Theme Editor with live sample preview, advanced CSS and reusable base themes.

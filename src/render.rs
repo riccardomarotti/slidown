@@ -9,6 +9,16 @@ pub struct Rendered {
     pub warnings: String,
 }
 
+impl Rendered {
+    /// The actual theme resolved by the Pandoc metadata filter.
+    pub fn effective_theme(&self) -> Option<String> {
+        let document = scraper::Html::parse_document(&self.html);
+        let selector = scraper::Selector::parse("meta[name=slidown-theme-selection]").ok()?;
+        let value = document.select(&selector).last()?.value().attr("content")?;
+        themes::valid_selection(value).then(|| value.to_owned())
+    }
+}
+
 fn valid_reveal(path: &Path) -> bool {
     [
         "dist/reveal.js",
@@ -109,7 +119,17 @@ fn generate_internal(path: &Path, theme: &str, library: Option<&themes::Library>
         return Err(format!("Pandoc exited with {}: {warnings}\nSlidown requires Pandoc 3.12.1 or newer and Reveal.js 6.", output.status));
     }
     let mut html = String::from_utf8(output.stdout).map_err(|e| e.to_string())?;
-    if html.contains("id=\"slidown-chrome-config\"") {
+    let has_chrome = html.contains("id=\"slidown-chrome-config\"");
+    if has_chrome || preview.is_some() {
+        // Reveal 6 automatically switches to scroll view below 435 logical
+        // pixels, especially in the Theme Editor's narrow preview pane.
+        // Keep the slide view in that case. Explicit view/scroll settings
+        // later in Pandoc's initialization object retain precedence.
+        let init = "Reveal.initialize({";
+        let index = html.rfind(init).ok_or("Could not locate Reveal.js initialization")? + init.len();
+        html.insert_str(index, "\n        scrollActivationWidth: 0,");
+    }
+    if has_chrome {
         if let Some(index) = html.rfind("</head>") {
             html.insert_str(index, &format!("<style>\n{}\n</style>\n", include_str!("chrome.css")));
         }
@@ -204,6 +224,8 @@ mod tests {
         fs::write(&input, "---\ntheme: night\ncss: local.css\n---\n\n# Welcome\n\nHello.\n").unwrap();
         let yaml = generate_with_library(&input, themes::DOCUMENT, None).unwrap();
         let explicit = generate_with_library(&input, "white", None).unwrap();
+        assert_eq!(yaml.effective_theme().as_deref(), Some("night"));
+        assert_eq!(explicit.effective_theme().as_deref(), Some("white"));
         assert!(embedded_css(&yaml.html).contains("--slidown-local-test"));
         assert!(embedded_css(&explicit.html).contains("--slidown-local-test"));
         assert_ne!(yaml.html, explicit.html);
@@ -245,7 +267,10 @@ mod tests {
         assert_eq!(library.selections().unwrap(), themes::default_selections());
         library.save_css("custom:sample", &css, None).unwrap();
         let saved = generate_with_library(&input, "custom:sample", Some(&library)).unwrap();
+        assert_eq!(preview.effective_theme().as_deref(), Some("night"));
+        assert_eq!(saved.effective_theme().as_deref(), Some("custom:sample"));
         assert!(embedded_css(&preview.html).contains("--r-main-color: #c0ffee"));
+        assert!(embedded_css(&preview.html).contains("--r-background-color:#111"), "night base missing");
         assert_eq!(embedded_css(&preview.html), embedded_css(&saved.html));
         let white = generate_with_library(&input, "white", Some(&library)).unwrap();
         assert_ne!(embedded_css(&white.html), embedded_css(&saved.html));
@@ -262,10 +287,11 @@ mod tests {
         let sel = |s: &str| scraper::Selector::parse(s).unwrap();
         let root = doc.select(&sel("#slidown-chrome-config")).next().unwrap();
         assert_eq!(root.value().attr("data-title"), Some("Product"));
-        assert!(root.text().collect::<String>().contains("R&D <Company>"));
+        assert!(root.text().collect::<String>().contains("R&D <Company>"), "{}", root.html());
         let logo = root.select(&sel("img")).next().unwrap();
         assert!(logo.value().attr("src").unwrap().starts_with("data:image/svg+xml"));
         assert!(rendered.html.contains("Reveal.on(\"pdf-ready\", updatePrint)"));
+        assert!(rendered.html.contains("scrollActivationWidth: 0,"));
         assert_eq!(rendered.slides.len(), 3);
         assert!(rendered.html.contains("no-footer"));
         assert!(!rendered.warnings.contains("Could not fetch resource"), "{}", rendered.warnings);

@@ -387,7 +387,15 @@ fn theme_menu(
     edit.connect_clicked(move |_| {
         if let Some(popover) = weak_popover.upgrade() { popover.popdown(); }
         let (Some(state), Some(window)) = (weak.upgrade(), weak_window.upgrade()) else { return };
-        let selected = state.borrow().theme.clone();
+        let selected = {
+            let session = state.borrow();
+            if session.theme == themes::DOCUMENT {
+                session.rendered.as_ref().and_then(Rendered::effective_theme)
+                    .unwrap_or_else(|| "white".into())
+            } else {
+                session.theme.clone()
+            }
+        };
         let weak_state = Rc::downgrade(&state);
         let weak_dropdown = weak_dropdown.clone();
         let result = theme_editor::open(&window, &selected, move |id| {
