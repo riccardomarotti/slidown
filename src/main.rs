@@ -12,6 +12,7 @@ use std::{
 use webkit6::{prelude::*, WebView};
 
 mod theme_editor;
+mod web_preview;
 
 const APP_ID: &str = "io.github.riccardomarotti.Slidown";
 const ICON_NAME: &str = "slidown";
@@ -94,12 +95,10 @@ impl Session {
                 .unwrap_or_else(|| "/0/0".into());
 
             let path = self.temp.path().join(format!("preview-{revision}.html"));
-            if let Err(error) = fs::write(&path, &rendered.html) {
+            if let Err(error) = web_preview::load(&self.web, &path, &rendered.html, &target) {
                 self.status.set_text(&format!("Could not write preview: {error}"));
                 return;
             }
-            let uri = gio::File::for_path(&path).uri();
-            self.web.load_uri(&format!("{uri}#{target}"));
             if let Some(previous) = self.preview.replace(path) {
                 let _ = fs::remove_file(previous);
             }
@@ -549,6 +548,7 @@ fn build_window(app: &gtk::Application, path: Option<PathBuf>) {
     status.set_margin_top(6);
     status.set_margin_bottom(6);
     status.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    web_preview::report_load_errors(&web, &status);
     let state = match Session::new(web.clone(), status.clone()) {
         Ok(state) => Rc::new(RefCell::new(state)),
         Err(error) => {

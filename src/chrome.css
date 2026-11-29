@@ -7,10 +7,15 @@
   z-index: 9;
   overflow: hidden;
 }
-.slidown-chrome-screen {
-  top: 50%;
-  left: 50%;
-  transform-origin: center;
+.reveal .slides > .slidown-chrome-screen {
+  /* Reveal's 22% outer margin leaves room for the bands outside the
+     logical slide rectangle, without an independent scale or translation. */
+  inset: -9% -9%;
+  z-index: 100;
+  overflow: visible;
+}
+.slidown-chrome-screen[hidden] {
+  display: none !important;
 }
 .reveal.overview .slidown-chrome-screen,
 .reveal.paused .slidown-chrome-screen,

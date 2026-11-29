@@ -54,20 +54,24 @@
   }
   const screen = frame();
   screen.classList.add("slidown-chrome-screen");
-  reveal.appendChild(screen);
+  screen.hidden = true;
   function updateScreen() {
     if (!Reveal.isReady()) return;
     if (Reveal.isPrintView() || Reveal.isScrollView() || Reveal.isOverview()) {
       screen.hidden = true;
       return;
     }
+    // Use Reveal's own logical slide canvas and transform. Computing a
+    // separate screen transform caused mismatched bounds on real browsers.
+    // The absolute non-section child does not participate in slide layout.
+    const slide = Reveal.getCurrentSlide();
+    if (!slide) {
+      screen.hidden = true;
+      return;
+    }
+    if (screen.parentElement !== slidesRoot) slidesRoot.appendChild(screen);
+    populate(screen, slide);
     screen.hidden = false;
-    const size = Reveal.getComputedSlideSize();
-    const margin = Reveal.getConfig().margin;
-    screen.style.width = Math.floor(size.width * (1 + margin)) + "px";
-    screen.style.height = Math.floor(size.height * (1 + margin)) + "px";
-    screen.style.transform = "translate(-50%, -50%) scale(" + Reveal.getScale() + ")";
-    populate(screen, Reveal.getCurrentSlide());
   }
   function updatePrint() {
     screen.hidden = true;
@@ -98,10 +102,6 @@
   window.addEventListener("resize", updateScreen);
   if (Reveal.isReady()) updateScreen();
   if (reveal.querySelector(".pdf-page")) updatePrint();
-  // Some embedded browsers finalize dimensions after the ready event.
-  // Observe the wrapper as well as window resize and slide events.
-  if (typeof ResizeObserver !== "undefined") {
-    const observer = new ResizeObserver(updateScreen);
-    observer.observe(reveal);
-  }
+  // The canvas now supplies sizing and scaling; no resize measurement
+  // or observer-driven reconstruction is needed.
 })();

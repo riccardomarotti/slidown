@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Fixed
+- Share Reveal's scaled canvas for screen header/footer positioning instead of calculating a separate transform.
+- Load Theme Editor previews via unique local HTML files, matching the main WebKit window and export path.
 - Keep slide mode in narrow theme previews and decks with recurring bands.
 - Start the Theme Editor from the resolved YAML theme; preserve literal angle-bracket text in bands.
 

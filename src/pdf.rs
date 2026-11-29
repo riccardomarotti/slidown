@@ -264,28 +264,7 @@ mod screen_tests {
         cdp.call("Emulation.setDeviceMetricsOverride",
             json!({"width":400,"height":650,"deviceScaleFactor":1,"mobile":false}), session).unwrap();
         cdp.call("Page.navigate", json!({"url": Url::from_file_path(input).unwrap().as_str()}), session).unwrap();
-        let expression = r#"
-            (() => {
-                if (!window.Reveal || !Reveal.isReady()) return null;
-                const screen = document.querySelector('.slidown-chrome-screen');
-                const visible = el => {
-                    if (!el || !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return false;
-                    const r = el.getBoundingClientRect();
-                    return r.width > 0 && r.height > 0 && r.left >= -1 && r.right <= innerWidth + 1 &&
-                        r.top >= -1 && r.bottom <= innerHeight + 1;
-                };
-                const header = screen && screen.querySelector('.slidown-header');
-                const footer = screen && screen.querySelector('.slidown-footer');
-                const logo = header && header.querySelector('img');
-                return {
-                    scroll: Reveal.isScrollView(),
-                    background: getComputedStyle(document.body).backgroundColor,
-                    header: visible(header) && header.textContent.includes('HEADERMARK'),
-                    footer: visible(footer) && footer.textContent.includes('FOOTERMARK 1/2'),
-                    logo: visible(logo) && logo.complete && logo.naturalWidth > 0
-                };
-            })()
-        "#;
+        let expression = include_str!("preview_probe.js");
         let deadline = Instant::now() + LAYOUT_TIMEOUT;
         let mut observed = Value::Null;
         while Instant::now() < deadline {
@@ -298,10 +277,11 @@ mod screen_tests {
             }
             thread::sleep(Duration::from_millis(100));
         }
-        assert_eq!(observed, json!({
-            "scroll":false, "background":"rgb(17, 17, 17)",
-            "header":true, "footer":true, "logo":true
-        }));
+        assert_eq!(observed["background"], "rgb(17, 17, 17)", "{observed}");
+        assert_eq!(observed["scroll"], false, "{observed}");
+        for key in ["header", "footer", "logo"] {
+            assert_eq!(observed[key], true, "{observed}");
+        }
         let changed = cdp.call("Runtime.evaluate", json!({
             "expression":"Reveal.slide(1,0); document.querySelector('.slidown-chrome-screen .slidown-footer').textContent.includes('FOOTERMARK 2/2')",
             "returnByValue":true

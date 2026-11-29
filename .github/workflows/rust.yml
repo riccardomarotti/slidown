@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev poppler-utils desktop-file-utils
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev poppler-utils desktop-file-utils xvfb xauth
           curl --fail --location --retry 3 -o /tmp/pandoc.deb https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-1-amd64.deb
           sudo apt-get install -y /tmp/pandoc.deb
       - name: Validate desktop integration and package recipe
@@ -46,3 +46,5 @@ jobs:
         run: cargo test --no-default-features
       - name: Build desktop application and test
         run: cargo test --all-targets && cargo build
+      - name: Test real WebKitGTK preview under Xvfb
+        run: xvfb-run -a env SLIDOWN_TEST_WEBKIT=1 GSK_RENDERER=cairo cargo test --bin slidown web_preview::tests::file_backed_preview_applies_base_and_renders_recurring_bands -- --test-threads=1

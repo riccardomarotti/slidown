@@ -208,6 +208,7 @@ pub fn open(parent: &gtk::ApplicationWindow, selected: &str, on_saved: impl Fn(S
     root.append(&body);
     let status = gtk::Label::new(Some("Preparing preview…"));
     status.set_xalign(0.0); status.set_wrap(true); status.set_hexpand(true);
+    crate::web_preview::report_load_errors(&web, &status);
     let save = gtk::Button::with_label("Save & Apply");
     save.add_css_class("suggested-action");
     let cancel = gtk::Button::with_label("Cancel");
@@ -227,6 +228,7 @@ pub fn open(parent: &gtk::ApplicationWindow, selected: &str, on_saved: impl Fn(S
     let mut pending: Option<Instant> = None;
     let mut revision = 0u64;
     let mut running = false;
+    let mut previous_preview = None::<std::path::PathBuf>;
     let library_root = library.root().to_path_buf();
     let timer = glib::timeout_add_local(Duration::from_millis(100), move || {
         let (Some(_window), Some(web), Some(status), Some(save)) =
@@ -247,7 +249,22 @@ pub fn open(parent: &gtk::ApplicationWindow, selected: &str, on_saved: impl Fn(S
             running = false;
             if rev == revision {
                 match result {
-                    Ok(html) => { web.load_html(&html, None); status.set_text("Preview · changes not saved"); }
+                    Ok(html) => {
+                        // Match the main window and PDF exporter: load a unique
+                        // file URL, not an about:blank HTML string. Preserve the
+                        // current sample slide when adjusting the controls.
+                        let path = temp.path().join(format!("preview-{rev}.html"));
+                        let fragment = crate::web_preview::fragment(&web);
+                        match crate::web_preview::load(&web, &path, &html, &fragment) {
+                            Ok(()) => {
+                                if let Some(previous) = previous_preview.replace(path) {
+                                    let _ = std::fs::remove_file(previous);
+                                }
+                                status.set_text("Preview · changes not saved");
+                            }
+                            Err(error) => status.set_text(&format!("Could not write preview: {error}")),
+                        }
+                    }
                     Err(error) => status.set_text(&error),
                 }
             }
