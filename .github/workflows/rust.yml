@@ -4,10 +4,10 @@ on:
   push:
     branches: [slidown-2, master, main]
     tags: ['v2.*']
-    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'tests/**', 'data/**', 'packaging/**', 'reveal.js', '.github/workflows/rust.yml']
+    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'tests/**', 'data/**', 'packaging/**', 'reveal.js', '.github/workflows/**']
   pull_request:
     branches: [master, main]
-    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'tests/**', 'data/**', 'packaging/**', 'reveal.js', '.github/workflows/rust.yml']
+    paths: ['Cargo.toml', 'Cargo.lock', 'src/**', 'tests/**', 'data/**', 'packaging/**', 'reveal.js', '.github/workflows/**']
   workflow_dispatch:
 
 permissions:
@@ -27,6 +27,8 @@ jobs:
           bash -n packaging/prepare-reveal.sh
           bash -n packaging/release.sh
           bash -n packaging/arch/publish-aur.sh
+          bash -n packaging/arch/print-srcinfo.sh
+          bash -n packaging/arch/verify-release.sh
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -66,7 +68,16 @@ jobs:
       - name: Verify stable source archive and AUR recipe generation
         run: |
           bash packaging/release.sh "$RUNNER_TEMP/slidown-release-check"
-          test -s "$RUNNER_TEMP/slidown-release-check/aur/PKGBUILD"
+          out="$RUNNER_TEMP/slidown-release-check"
+          test -s "$out/aur/PKGBUILD"
+          bash packaging/arch/print-srcinfo.sh "$out/aur" > "$out/aur/.SRCINFO"
+          grep -Fxq 'pkgbase = slidown' "$out/aur/.SRCINFO"
+          # Exercise the same verification path as the AUR publication job
+          # without any credentials or a published GitHub release.
+          version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | head -n 1)
+          tar -C "$out/aur" -czf "$out/slidown-aur-$version.tar.gz" PKGBUILD .SRCINFO LICENSE
+          rm -r "$out/aur"
+          bash packaging/arch/verify-release.sh "$out" "$version"
 
   release:
     needs: linux
@@ -87,9 +98,7 @@ jobs:
       - name: Generate AUR metadata using Arch makepkg
         run: |
           out="$RUNNER_TEMP/slidown-release"
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -v "$out/aur:/pkg" -w /pkg archlinux:base-devel \
-            makepkg --printsrcinfo > "$out/aur/.SRCINFO"
+          bash packaging/arch/print-srcinfo.sh "$out/aur" > "$out/aur/.SRCINFO"
           grep -q '^pkgbase = slidown$' "$out/aur/.SRCINFO"
           version="${GITHUB_REF_NAME#v}"
           tar -C "$out/aur" -czf "$out/slidown-aur-$version.tar.gz" PKGBUILD .SRCINFO LICENSE
@@ -107,39 +116,10 @@ jobs:
 
   aur:
     needs: release
-    runs-on: ubuntu-24.04
     permissions:
       contents: read
-    # Serialize AUR writers; the publisher also refuses downgrades and
-    # uses a normal fast-forward push.
-    concurrency:
-      group: slidown-stable-aur
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Verify published source and recipe
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
-          out="$RUNNER_TEMP/slidown-published"
-          mkdir -p "$out/aur"
-          gh release download "$GITHUB_REF_NAME" --dir "$out" \
-            --pattern "slidown-$version.tar.gz" \
-            --pattern "slidown-$version.tar.gz.sha256" \
-            --pattern "slidown-aur-$version.tar.gz"
-          (cd "$out" && sha256sum -c "slidown-$version.tar.gz.sha256")
-          tar -xzf "$out/slidown-aur-$version.tar.gz" -C "$out/aur" PKGBUILD .SRCINFO LICENSE
-          expected=$(sha256sum "$out/slidown-$version.tar.gz" | cut -d ' ' -f 1)
-          grep -Fxq "sha256sums=('$expected')" "$out/aur/PKGBUILD"
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -v "$out/aur:/pkg:ro" -w /pkg archlinux:base-devel \
-            makepkg --printsrcinfo > "$out/generated.SRCINFO"
-          cmp "$out/aur/.SRCINFO" "$out/generated.SRCINFO"
-      - name: Push stable recipe to AUR
-        env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-        run: bash packaging/arch/publish-aur.sh "$RUNNER_TEMP/slidown-published/aur" "${GITHUB_REF_NAME#v}"
+    uses: ./.github/workflows/aur.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}

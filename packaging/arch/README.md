@@ -55,7 +55,18 @@ the stable AUR repository. It uses the official pinned Arch Linux SSH host
 key, never force-pushes, refuses downgrades or unrelated existing packages,
 and treats an identical already-published recipe as success. The SSH key
 is available only in the push step and removed afterwards. If publication
-fails, rerun the failed job without recreating the GitHub release.
+fails due to a transient error, rerun the failed job. If the publisher needs
+a fix, push the fix to master and run the **Publish stable package to AUR**
+workflow for the existing release tag. The workflow verifies the original
+published assets without recreating or moving the tag.
+
+```sh
+gh workflow run aur.yml --ref master -f tag=v2.1.0
+```
+
+The metadata generator uses a writable temporary copy of the PKGBUILD in
+a pinned Arch Linux container. CI exercises generation and verification
+before any release is published.
 
 Check that the package name is available before the first publication.
 For manual publication or local verification, in a separate directory:
