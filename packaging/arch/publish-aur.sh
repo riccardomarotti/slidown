@@ -17,7 +17,7 @@ test -s "$recipe/LICENSE"
 bash -n "$recipe/PKGBUILD"
 grep -Fxq 'pkgbase = slidown' "$recipe/.SRCINFO"
 grep -Fxq 'pkgname = slidown' "$recipe/.SRCINFO"
-test "$(awk '$1 == "pkgver" && $2 == "=" { print $3; exit }' "$recipe/.SRCINFO")" = "$version""
+test "$(awk '$1 == "pkgver" && $2 == "=" { print $3; exit }' "$recipe/.SRCINFO")" = "$version"
 grep -Eq '^[[:space:]]+url = https://github\.com/riccardomarotti/slidown$' "$recipe/.SRCINFO"
 
 # Ensure the name has not been added to the official repositories.

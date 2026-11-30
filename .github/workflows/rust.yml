@@ -20,6 +20,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Validate shell scripts before installing dependencies
+        run: |
+          bash -n packaging/arch/PKGBUILD
+          bash -n packaging/arch/stable/PKGBUILD.in
+          bash -n packaging/prepare-reveal.sh
+          bash -n packaging/release.sh
+          bash -n packaging/arch/publish-aur.sh
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -29,9 +36,6 @@ jobs:
       - name: Validate desktop integration and package recipe
         run: |
           desktop-file-validate data/io.github.riccardomarotti.Slidown.desktop
-          bash -n packaging/arch/PKGBUILD
-          bash -n packaging/prepare-reveal.sh
-          bash -n packaging/arch/publish-aur.sh
           bash packaging/prepare-reveal.sh reveal.js "$RUNNER_TEMP/reveal-runtime"
           test -f "$RUNNER_TEMP/reveal-runtime/plugin/notes/notes.js"
           test -f "$RUNNER_TEMP/reveal-runtime/dist/plugin/notes.js"
