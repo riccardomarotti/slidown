@@ -50,13 +50,22 @@
     footerRect.bottom <= frameRect.bottom + 1 &&
     footerRect.bottom >= frameRect.bottom - frameRect.height * 0.15 &&
     headerRect.bottom < footerRect.top);
+  // The test fixture is a 1600x800 SVG. Some WebKit versions report
+  // naturalWidth/naturalHeight for SVGs at their CSS-resolved size, not
+  // their original intrinsic dimensions. Check the actual rendered box
+  // against the known fixture and the permitted height/width instead.
+  const fixtureWidth = 1600, fixtureHeight = 800;
   const sizedLogo = Boolean(logoRect && logoCell && scale > 0 &&
+    logoRect.width > 0 && logoRect.height > 0 &&
     logoRect.height <= maxLogoHeight * scale + 1 &&
     logoRect.width <= logoCell.width * 0.55 + 1 &&
-    logoRect.width < logo.naturalWidth * scale);
+    logoRect.width < fixtureWidth * scale &&
+    logoRect.height < fixtureHeight * scale &&
+    Math.abs(logoRect.width - logoRect.height * fixtureWidth / fixtureHeight) <= 1);
   return {
     ready: true, scroll: Reveal.isScrollView(),
-    layout: positioned && row(header) && row(footer) && sizedLogo,
+    layout: Boolean(document.head.querySelector("#slidown-chrome-style")) &&
+      positioned && row(header) && row(footer) && sizedLogo,
     geometry: { positioned, headerRow: row(header), footerRow: row(footer), sizedLogo,
       cssInHead: Boolean(document.head.querySelector("#slidown-chrome-style")),
       logoNatural: logo && [logo.naturalWidth, logo.naturalHeight] },

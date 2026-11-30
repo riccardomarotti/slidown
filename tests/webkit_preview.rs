@@ -57,20 +57,30 @@ fn main() {
     window.present();
     let mut draft = Draft::new("white");
     draft.chrome.header.left = "HEADERMARK".into();
-        draft.chrome.header.center = "CENTER".into();
-        draft.chrome.header.right = "RIGHT".into();
-        draft.chrome.footer.left = "LEFT".into();
-        draft.chrome.footer.center = "CENTER".into();
+    draft.chrome.header.center = "CENTER".into();
+    draft.chrome.header.right = "RIGHT".into();
+    draft.chrome.footer.left = "LEFT".into();
+    draft.chrome.footer.center = "CENTER".into();
     draft.chrome.header.logo = "logo.svg".into();
     draft.chrome.footer.right = "FOOTERMARK {slide}/{total}".into();
     let mut previous = None::<String>;
-    for (base, background) in [("white", "rgb(255, 255, 255)"), ("night", "rgb(17, 17, 17)")] {
+    for (case, base, background, is_draft) in [
+        ("editor-white", "white", "rgb(255, 255, 255)", true),
+        ("editor-night", "night", "rgb(17, 17, 17)", true),
+        ("saved-white", "white", "rgb(255, 255, 255)", false),
+        ("saved-night", "night", "rgb(17, 17, 17)", false),
+    ] {
         draft.base = base.into();
         let css = draft.css().unwrap();
-        library.save_css("custom:smoke-test", &css, previous.as_deref()).unwrap();
-        let rendered = render::generate_with_library(&source, "custom:smoke-test", Some(&library)).unwrap();
-        previous = Some(css);
-        let path = dir.path().join(format!("{base}.html"));
+        let rendered = if is_draft {
+            render::generate_theme_preview(&source, &css, &library).unwrap()
+        } else {
+            library.save_css("custom:smoke-test", &css, previous.as_deref()).unwrap();
+            let rendered = render::generate_with_library(&source, "custom:smoke-test", Some(&library)).unwrap();
+            previous = Some(css);
+            rendered
+        };
+        let path = dir.path().join(format!("{case}.html"));
         load(&web, &path, &rendered.html, "/0/0").unwrap();
 
         let deadline = Instant::now() + Duration::from_secs(35);
@@ -90,7 +100,8 @@ fn main() {
         for key in ["header", "footer", "logo", "layout"] {
             assert_eq!(observed[key], true, "{base}: {observed}; {last_error}");
         }
-        println!("{base}: background, header, footer and logo verified");
+        println!("{case}: background and layout verified: {}", observed["geometry"]);
+        println!("{case}: rendered bounds: {}", observed["details"]);
     }
     // Presets and Document mode must also switch the effective background.
     for (selection, background) in [("black", "rgb(25, 25, 25)"), (themes::DOCUMENT, "rgb(171, 205, 239)")] {
