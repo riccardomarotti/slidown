@@ -119,12 +119,30 @@ theme: "custom:company"
 ---
 ```
 
-For portability between computers, prefer the relative `css` approach above.
-Import/export copies the CSS file itself, not separate images or font files.
-Use embedded/data URLs or keep required assets alongside the theme; asset
-bundling is planned for portable templates. Edit CSS in your preferred editor
-and press Reload to refresh both the theme list and preview. External CSS
-files are not yet monitored automatically.
+### Portable templates
+
+Use **Export portable template** in the theme menu to produce a single CSS
+file containing the selected custom theme, header/footer logos, local CSS
+image references, and font files referenced by `@font-face`. On another
+computer, choose **Import portable template** and select that file. The
+original installed theme is unchanged. Portable import can also embed local
+assets from a CSS file before copying it into the theme library.
+
+The normal CSS import/export actions remain available for external references.
+Portable operations support common image formats and WOFF/WOFF2/TTF/OTF
+font files through CSS `url()` and `image-set()`. Missing files, remote URLs,
+unsupported file types and `@import` produce an error; inline imported
+stylesheet rules first. Assets are limited to 16 MiB each, 32 MiB total
+newly embedded, and 64 MiB for the resulting CSS. Embedded SVGs should be
+self-contained. Only embed files you have permission to redistribute.
+System font names alone do not include font files. Use the editor's
+**Embed text font** or **Embed heading font** buttons to include a font face
+(normal weight); additional weights/styles can be defined in Advanced CSS.
+The template requires Slidown for its base theme and recurring bands, but
+not the source assets. It does not contain slide content.
+
+Edit CSS in your preferred editor and press Reload to refresh both the theme
+list and preview. External CSS files are not yet monitored automatically.
 
 ### Visual Theme Editor
 
@@ -156,8 +174,9 @@ numbers (including vertical slides).
 
 The settings are stored in the theme's CSS metadata and are reusable across
 presentations. A logo selected in the GUI remains a reference to its original
-file; copying a theme alone does not copy the logo. Relative logo paths in
-installed themes resolve alongside the CSS. Portable asset bundles are planned.
+file until you export a portable template, which embeds it. Relative logo
+paths in installed themes resolve alongside the CSS. Embedded logos can be
+replaced or cleared in the editor.
 
 In **Document (YAML)** mode, a presentation can define or replace either
 band in its own YAML. Explicit preset/custom selections use their own bands
@@ -273,7 +292,7 @@ SLIDOWN_TEST_PDF=1 cargo test --no-default-features
 - [x] Custom CSS theme library, import/export and YAML theme selection
 - [x] Visual theme editor
 - [x] Recurring headers and footers
-- [ ] Portable presentation templates with bundled assets
+- [x] Portable presentation templates with bundled assets
 - [x] Restore last opened presentation and normal/maximized window state
 - [x] Recent presentations menu
 - [x] Standalone HTML export and Reveal.js print-view PDF export

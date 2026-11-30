@@ -99,6 +99,8 @@ See the [custom theme example](examples/custom-theme.md) and
 
 See the [company presentation example](examples/company-presentation.md) for reusable headers and footers with logos and slide numbers.
 
+Use **Export portable template** to share a custom theme with embedded local logos, images and font files; import it on another Slidown installation.
+
 ## Project status
 
 Slidown 2 is the Rust implementation, maintained on the main development branch

@@ -505,6 +505,92 @@ fn theme_menu(
     });
     actions.append(&export);
 
+    let import = gtk::Button::with_label("Import portable template…");
+    let weak = Rc::downgrade(state);
+    let weak_window = window.downgrade();
+    let weak_dropdown = dropdown.downgrade();
+    let weak_popover = popover.downgrade();
+    import.connect_clicked(move |_| {
+        if let Some(popover) = weak_popover.upgrade() { popover.popdown(); }
+        let Some(window) = weak_window.upgrade() else { return };
+        let dialog = gtk::FileDialog::builder().title("Import portable template").modal(true).build();
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("CSS stylesheets"));
+        filter.add_pattern("*.css");
+        filter.add_pattern("*.CSS");
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        dialog.set_filters(Some(&filters));
+        let weak = weak.clone();
+        let weak_dropdown = weak_dropdown.clone();
+        let weak_window = weak_window.clone();
+        dialog.open(Some(&window), gio::Cancellable::NONE, move |result| {
+            let Ok(file) = result else { return };
+            let (Some(state), Some(dropdown)) = (weak.upgrade(), weak_dropdown.upgrade()) else { return };
+            let result = file.path().ok_or_else(|| "Choose a local CSS file".to_string())
+                .and_then(|path| themes::Library::user().and_then(|library| library.import_portable(&path))
+                    .map_err(|error| error.to_string()));
+            match result {
+                Ok(id) => {
+                    apply_theme(&state, &id, true);
+                    refresh_theme_dropdown(&state, &dropdown);
+                    if state.borrow().path.is_none() {
+                        state.borrow().status.set_text(&format!("Imported {}", themes::label(&id)));
+                    }
+                }
+                Err(error) => {
+                    if let Some(window) = weak_window.upgrade() {
+                        gtk::AlertDialog::builder().message("Could not import theme")
+                            .detail(error).build().show(Some(&window));
+                    }
+                }
+            }
+        });
+    });
+    actions.append(&import);
+
+    let export = gtk::Button::with_label("Export portable template…");
+    let weak = Rc::downgrade(state);
+    let weak_window = window.downgrade();
+    let weak_popover = popover.downgrade();
+    export.connect_clicked(move |_| {
+        if let Some(popover) = weak_popover.upgrade() { popover.popdown(); }
+        let (Some(state), Some(window)) = (weak.upgrade(), weak_window.upgrade()) else { return };
+        let id = state.borrow().theme.clone();
+        let Some(name) = themes::custom_name(&id) else { return };
+        let dialog = gtk::FileDialog::builder().title("Export portable template").modal(true).build();
+        dialog.set_initial_name(Some(&format!("{name}.css")));
+        let weak_window = weak_window.clone();
+        let weak = Rc::downgrade(&state);
+        dialog.save(Some(&window), gio::Cancellable::NONE, move |result| {
+            let Ok(file) = result else { return };
+            let result = file.path().ok_or_else(|| "Choose a local CSS destination".to_string())
+                .and_then(|path| themes::Library::user().and_then(|library| library.export_portable(&id, &path))
+                    .map_err(|error| error.to_string()));
+            match result {
+                Ok(()) => {
+                    if let Some(state) = weak.upgrade() {
+                        state.borrow().status.set_text("Exported portable template");
+                    }
+                }
+                Err(error) => {
+                    if let Some(window) = weak_window.upgrade() {
+                        gtk::AlertDialog::builder().message("Could not export theme")
+                            .detail(error).build().show(Some(&window));
+                    }
+                }
+            }
+        });
+    });
+    let weak = Rc::downgrade(state);
+    let weak_export = export.downgrade();
+    popover.connect_show(move |_| {
+        if let (Some(state), Some(export)) = (weak.upgrade(), weak_export.upgrade()) {
+            export.set_sensitive(themes::custom_name(&state.borrow().theme).is_some());
+        }
+    });
+    actions.append(&export);
+
     let folder = gtk::Button::with_label("Open themes folder");
     let weak = Rc::downgrade(state);
     let weak_popover = popover.downgrade();

@@ -125,9 +125,17 @@ impl Library {
         Ok(selections)
     }
 
-    /// Import a CSS file without overwriting an existing theme. Relative
-    /// resource bundling is intentionally reserved for portable templates.
+    /// Import plain CSS without changing its references.
     pub fn import(&self, source: &Path) -> io::Result<String> {
+        self.import_inner(source, false)
+    }
+
+    /// Import a theme while resolving local resources beside the original CSS.
+    pub fn import_portable(&self, source: &Path) -> io::Result<String> {
+        self.import_inner(source, true)
+    }
+
+    fn import_inner(&self, source: &Path, embed: bool) -> io::Result<String> {
         if !source.extension().and_then(|ext| ext.to_str())
             .is_some_and(|ext| ext.eq_ignore_ascii_case("css")) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "Choose a CSS file"));
@@ -137,6 +145,10 @@ impl Library {
                 "Theme names must contain only ASCII letters, numbers, hyphens or underscores (1–80 characters)"))?;
         let id = format!("{CUSTOM_PREFIX}{name}");
         let css = fs::read_to_string(source)?;
+        let css = if embed {
+            let root = source.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+            crate::portable::pack(&css, root)?
+        } else { css };
         self.ensure_directory()?;
         let mut file = tempfile::NamedTempFile::new_in(&self.root)?;
         file.write_all(css.as_bytes())?;
@@ -170,9 +182,25 @@ impl Library {
 
     pub fn export(&self, id: &str, destination: &Path) -> io::Result<()> {
         let css = fs::read(self.path(id)?)?;
+        self.write_export(&css, destination)
+    }
+
+    pub fn export_portable(&self, id: &str, destination: &Path) -> io::Result<()> {
+        let source = self.path(id)?;
+        // Export is a copy, never replace the installed theme (even when the
+        // file chooser points back to the library).
+        if source.canonicalize().ok().is_some_and(|path|
+            destination.canonicalize().ok().as_ref() == Some(&path)) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Choose a destination outside the original theme file"));
+        }
+        let css = crate::portable::pack(&self.load_css(id)?, &self.root)?;
+        self.write_export(css.as_bytes(), destination)
+    }
+
+    fn write_export(&self, css: &[u8], destination: &Path) -> io::Result<()> {
         let parent = destination.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let mut file = tempfile::NamedTempFile::new_in(parent)?;
-        file.write_all(&css)?;
+        file.write_all(css)?;
         file.as_file().sync_all()?;
         file.persist(destination).map_err(|err| err.error)?;
         Ok(())

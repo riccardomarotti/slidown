@@ -368,4 +368,39 @@ mod tests {
         assert!(!new.html.contains("Document footer"));
         assert_ne!(old.html, new.html);
     }
+
+    #[test]
+    fn portable_theme_renders_after_original_assets_and_library_are_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let original = themes::Library::new(dir.path().join("original"));
+        original.ensure_directory().unwrap();
+        fs::write(original.root().join("logo.svg"), r#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><rect width="80" height="20" fill="blue"/></svg>"#).unwrap();
+        fs::write(original.root().join("background.svg"), r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="red"/></svg>"#).unwrap();
+        let mut draft = crate::theme_draft::Draft::new("night");
+        draft.chrome.header.logo = "logo.svg".into();
+        draft.chrome.footer.right = "{slide}/{total}".into();
+        draft.advanced = ".reveal { background-image: url(background.svg); }\n".into();
+        draft.visual.foreground = "#abcdef".into();
+        let css = draft.css().unwrap();
+        original.save_css("custom:corporate", &css, None).unwrap();
+        let shared = dir.path().join("corporate.css");
+        original.export_portable("custom:corporate", &shared).unwrap();
+        assert_eq!(original.load_css("custom:corporate").unwrap(), css);
+        fs::remove_dir_all(original.root()).unwrap();
+
+        let received = themes::Library::new(dir.path().join("received"));
+        let id = received.import_portable(&shared).unwrap();
+        fs::remove_file(shared).unwrap();
+        let input = dir.path().join("deck.md");
+        fs::write(&input, "# Sample\n\nA presentation.\n").unwrap();
+        let rendered = generate_with_library(&input, &id, Some(&received)).unwrap();
+        let doc = scraper::Html::parse_document(&rendered.html);
+        let selector = scraper::Selector::parse("#slidown-chrome-config img").unwrap();
+        let logo = doc.select(&selector).next().unwrap().value().attr("src").unwrap();
+        assert!(logo.starts_with("data:image/svg+xml"), "{logo}");
+        let css = embedded_css(&rendered.html);
+        assert!(css.contains("data:image/svg+xml"), "Background not embedded");
+        assert!(css.contains("--r-main-color: #abcdef"));
+        assert!(!rendered.warnings.contains("Could not fetch resource"), "{}", rendered.warnings);
+    }
 }

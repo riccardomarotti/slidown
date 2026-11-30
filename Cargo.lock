@@ -1257,6 +1257,7 @@ name = "slidown"
 version = "2.0.0"
 dependencies = [
  "base64",
+ "cssparser",
  "gtk4",
  "scraper",
  "serde",

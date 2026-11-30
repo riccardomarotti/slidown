@@ -6,3 +6,4 @@ pub mod slides;
 pub mod themes;
 pub mod theme_draft;
 pub mod chrome;
+pub mod portable;

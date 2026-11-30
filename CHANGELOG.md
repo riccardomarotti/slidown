@@ -14,6 +14,7 @@
 - Start the Theme Editor from the resolved YAML theme; preserve literal angle-bracket text in bands.
 
 ### Added
+- Portable single-file CSS templates with embedded local logos, images and fonts, plus font-file pickers in the Theme Editor.
 - Configurable headers and footers in themes and document YAML, including logos, dynamic metadata, slide numbering and PDF rendering.
 - Native visual Theme Editor with live sample preview, advanced CSS and reusable base themes.
 - User CSS theme library with import/export and per-document theme selection.

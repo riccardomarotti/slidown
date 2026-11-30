@@ -34,6 +34,7 @@ struct BandControls {
     position: gtk::DropDown,
     hide_first: gtk::CheckButton,
     separator: gtk::CheckButton,
+    embedded_logo: Rc<RefCell<Option<String>>>,
 }
 
 impl BandControls {
@@ -41,7 +42,7 @@ impl BandControls {
         let v: Vec<String> = self.entries.iter().map(|entry| entry.text().to_string()).collect();
         Band {
             left: v[0].clone(), center: v[1].clone(), right: v[2].clone(),
-            logo: v[3].trim().to_owned(), color: v[4].clone(),
+            logo: self.embedded_logo.borrow().clone().unwrap_or_else(|| v[3].trim().to_owned()), color: v[4].clone(),
             font_size: v[5].clone(), inset: v[6].clone(),
             logo_position: ["left", "center", "right"].get(self.position.selected() as usize)
                 .unwrap_or(&"left").to_string(),
@@ -56,6 +57,7 @@ fn band_controls(parent: &gtk::Window, title: &str, band: Band) -> (gtk::Expande
     let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
     content.set_margin_top(8);
     let grid = gtk::Grid::builder().column_spacing(10).row_spacing(8).build();
+    let embedded_logo = Rc::new(RefCell::new(if band.logo.starts_with("data:") { Some(band.logo.clone()) } else { None }));
     let fields = [
         ("Left", "{title}", band.left),
         ("Center", "{author}", band.center),
@@ -70,8 +72,14 @@ fn band_controls(parent: &gtk::Window, title: &str, band: Band) -> (gtk::Expande
         let entry = gtk::Entry::new();
         entry.set_hexpand(true);
         entry.set_placeholder_text(Some(hint));
-        entry.set_text(&value);
+        if i == 3 && embedded_logo.borrow().is_some() {
+            entry.set_placeholder_text(Some("Embedded logo"));
+        } else {
+            entry.set_text(&value);
+        }
         if i == 3 {
+            let embedded = embedded_logo.clone();
+            entry.connect_changed(move |_| { embedded.borrow_mut().take(); });
             let browse = gtk::Button::with_label("Browse…");
             let weak_parent = parent.downgrade();
             let weak_entry = entry.downgrade();
@@ -93,6 +101,17 @@ fn band_controls(parent: &gtk::Window, title: &str, band: Band) -> (gtk::Expande
             });
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             row.append(&entry); row.append(&browse);
+            let clear = gtk::Button::with_label("Clear");
+            let weak_entry = entry.downgrade();
+            let embedded = embedded_logo.clone();
+            clear.connect_clicked(move |_| {
+                embedded.borrow_mut().take();
+                if let Some(entry) = weak_entry.upgrade() {
+                    entry.set_text("");
+                    entry.set_placeholder_text(Some("Image file (optional)"));
+                }
+            });
+            row.append(&clear);
             labeled(&grid, i as i32, label, &row);
         } else {
             labeled(&grid, i as i32, label, &entry);
@@ -113,7 +132,7 @@ fn band_controls(parent: &gtk::Window, title: &str, band: Band) -> (gtk::Expande
     hint.set_wrap(true); hint.set_xalign(0.0);
     content.append(&hint);
     expander.set_child(Some(&content));
-    (expander, BandControls { entries, position, hide_first, separator })
+    (expander, BandControls { entries, position, hide_first, separator, embedded_logo })
 }
 
 fn labeled(grid: &gtk::Grid, row: i32, title: &str, widget: &impl IsA<gtk::Widget>) {
@@ -209,6 +228,48 @@ pub fn open(parent: &gtk::ApplicationWindow, selected: &str, on_saved: impl Fn(S
     let css_scroll = gtk::ScrolledWindow::builder().min_content_height(150).child(&advanced).build();
     let label = gtk::Label::new(Some("Advanced CSS")); label.set_xalign(0.0);
     form.append(&label); form.append(&css_scroll);
+    let font_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    for (caption, index) in [("Embed text font…", 4usize), ("Embed heading font…", 5usize)] {
+        let button = gtk::Button::with_label(caption);
+        let weak_dialog = dialog.downgrade();
+        let weak_entry = entries[index].downgrade();
+        let weak_buffer = buffer.downgrade();
+        button.connect_clicked(move |_| {
+            let Some(dialog) = weak_dialog.upgrade() else { return };
+            let picker = gtk::FileDialog::builder().title("Choose a font file").modal(true).build();
+            let filter = gtk::FileFilter::new();
+            filter.set_name(Some("Font files"));
+            for pattern in ["*.woff", "*.woff2", "*.ttf", "*.otf", "*.WOFF", "*.WOFF2", "*.TTF", "*.OTF"] {
+                filter.add_pattern(pattern);
+            }
+            let filters = gio::ListStore::new::<gtk::FileFilter>();
+            filters.append(&filter);
+            picker.set_filters(Some(&filters));
+            let weak_entry = weak_entry.clone();
+            let weak_buffer = weak_buffer.clone();
+            let weak_dialog = weak_dialog.clone();
+            picker.open(Some(&dialog), gio::Cancellable::NONE, move |result| {
+                let Ok(file) = result else { return };
+                let result = file.path().ok_or_else(|| "Choose a local font file".to_owned())
+                    .and_then(|path| slidown::portable::font_face(&path).map_err(|e| e.to_string()));
+                match result {
+                    Ok((family, css)) => {
+                        if let (Some(entry), Some(buffer)) = (weak_entry.upgrade(), weak_buffer.upgrade()) {
+                            buffer.insert(&mut buffer.end_iter(), &css);
+                            entry.set_text(&family);
+                        }
+                    }
+                    Err(error) => {
+                        if let Some(dialog) = weak_dialog.upgrade() {
+                            gtk::AlertDialog::builder().message("Could not embed font").detail(error).build().show(Some(&dialog));
+                        }
+                    }
+                }
+            });
+        });
+        font_buttons.append(&button);
+    }
+    form.append(&font_buttons);
     let scroll = gtk::ScrolledWindow::builder().child(&form).build();
     body.set_start_child(Some(&scroll));
     let web = WebView::new();
