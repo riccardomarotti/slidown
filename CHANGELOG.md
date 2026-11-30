@@ -14,6 +14,7 @@
 - Start the Theme Editor from the resolved YAML theme; preserve literal angle-bracket text in bands.
 
 ### Added
+- Automatic stable AUR publication after successful release tests, with pinned SSH host verification and downgrade protection.
 - Stable source archives including the pinned Reveal.js runtime and a checksummed Arch/AUR package recipe.
 - Portable single-file CSS templates with embedded local logos, images and fonts, plus font-file pickers in the Theme Editor.
 - Configurable headers and footers in themes and document YAML, including logos, dynamic metadata, slide numbering and PDF rendering.

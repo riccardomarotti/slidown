@@ -44,8 +44,21 @@ triggers the test workflow and, only after tests pass, publishes:
 - slidown-<version>.tar.gz.sha256: source archive checksum.
 - slidown-aur-<version>.tar.gz: generated PKGBUILD, .SRCINFO and LICENSE.
 
-First check that the package name is available on the AUR. Use the account
-and SSH key that you use for slidown-git. In a separate directory:
+## Automatic AUR publication
+
+Create a dedicated SSH key, register its public key with your AUR account
+and store the private key as the GitHub repository secret
+`AUR_SSH_PRIVATE_KEY`. The separate `aur` job runs only after the stable
+release succeeds, downloads the actual published source and recipe, verifies
+the SHA-256 and .SRCINFO, and commits only PKGBUILD, .SRCINFO and LICENSE to
+the stable AUR repository. It uses the official pinned Arch Linux SSH host
+key, never force-pushes, refuses downgrades or unrelated existing packages,
+and treats an identical already-published recipe as success. The SSH key
+is available only in the push step and removed afterwards. If publication
+fails, rerun the failed job without recreating the GitHub release.
+
+Check that the package name is available before the first publication.
+For manual publication or local verification, in a separate directory:
 
 ```sh
 git clone ssh://aur@aur.archlinux.org/slidown.git
@@ -63,6 +76,6 @@ The stable recipe requires a Pandoc CLI provider at version 3.12.1 or newer.
 If the official Arch package is older, install a current compatible provider
 (such as pandoc-bin if its package metadata satisfies the dependency) before
 building. Check with pacman -T 'pandoc-cli>=3.12.1'. Do not bypass dependency
-or checksum checks. The GitHub workflow prepares the release and recipe;
-it does not write to the AUR or require AUR credentials. Repeat the recipe
-download, build, and push for subsequent releases.
+or checksum checks. The automated workflow does not bypass these dependency requirements.
+The release tests run on Ubuntu; a full native Arch package build should
+also be verified locally.
