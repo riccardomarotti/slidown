@@ -57,3 +57,45 @@ jobs:
           # The application and distributed packages retain normal sandboxing.
           WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1'
         run: xvfb-run -a cargo test --test webkit_preview
+
+      - name: Verify stable source archive and AUR recipe generation
+        run: |
+          bash packaging/release.sh "$RUNNER_TEMP/slidown-release-check"
+          test -s "$RUNNER_TEMP/slidown-release-check/aur/PKGBUILD"
+
+  release:
+    needs: linux
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v2.') && !contains(github.ref_name, '-')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify stable tag matches Cargo version
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | head -n 1)
+          test "$GITHUB_REF_NAME" = "v$version"
+      - name: Generate release sources and AUR recipe
+        run: bash packaging/release.sh "$RUNNER_TEMP/slidown-release"
+      - name: Generate AUR metadata using Arch makepkg
+        run: |
+          out="$RUNNER_TEMP/slidown-release"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$out/aur:/pkg" -w /pkg archlinux:base-devel \
+            makepkg --printsrcinfo > "$out/aur/.SRCINFO"
+          grep -q '^pkgbase = slidown$' "$out/aur/.SRCINFO"
+          version="${GITHUB_REF_NAME#v}"
+          tar -C "$out/aur" -czf "$out/slidown-aur-$version.tar.gz" PKGBUILD .SRCINFO LICENSE
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="$RUNNER_TEMP/slidown-release"
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            "$out/slidown-$version.tar.gz" \
+            "$out/slidown-$version.tar.gz.sha256" \
+            "$out/slidown-aur-$version.tar.gz" \
+            --verify-tag --title "Slidown $version" --generate-notes

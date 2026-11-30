@@ -304,6 +304,7 @@ SLIDOWN_TEST_PDF=1 cargo test --no-default-features
 - [x] Validate initial Arch package installation on CachyOS
 - [x] Prepare AUR metadata and submission instructions
 - [x] Publish `slidown-git` to AUR
+- [x] Prepare stable `slidown` release archive and checksummed PKGBUILD generation
 - [ ] Publish a stable `slidown` package
 - [ ] Flatpak / AppImage packages
 - [ ] Capture a current desktop screenshot

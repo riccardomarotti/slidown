@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.1.0]
 
 ### Fixed
 - Inject recurring-band CSS through Pandoc header-includes instead of matching a closing head tag inside the embedded Reveal Notes plugin.
@@ -14,6 +14,7 @@
 - Start the Theme Editor from the resolved YAML theme; preserve literal angle-bracket text in bands.
 
 ### Added
+- Stable source archives including the pinned Reveal.js runtime and a checksummed Arch/AUR package recipe.
 - Portable single-file CSS templates with embedded local logos, images and fonts, plus font-file pickers in the Theme Editor.
 - Configurable headers and footers in themes and document YAML, including logos, dynamic metadata, slide numbering and PDF rendering.
 - Native visual Theme Editor with live sample preview, advanced CSS and reusable base themes.

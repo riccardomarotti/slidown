@@ -51,6 +51,8 @@ slidown presentation.md
 
 Install Chromium for optional PDF export.
 
+The stable package recipe (`slidown`) is generated for versioned GitHub releases; see [stable AUR packaging](packaging/arch/README.md#publishing-the-stable-slidown-package) for the publication procedure.
+
 ## Build from source
 
 ```sh
