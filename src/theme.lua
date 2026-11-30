@@ -64,7 +64,7 @@ function Meta(meta)
   else
     error("Slidown: unknown Reveal.js theme: " .. theme)
   end
-  slidown_chrome(meta, saved_chrome, theme_root)
+  local has_chrome = slidown_chrome(meta, saved_chrome, theme_root)
   -- Record the effective selection for the editor, especially when the
   -- toolbar is in Document (YAML) mode. Only validated IDs reach this point.
   local effective = preview ~= "" and pandoc.utils.stringify(meta.theme) or theme
@@ -78,6 +78,9 @@ function Meta(meta)
   end
   headers:insert(pandoc.MetaBlocks({pandoc.RawBlock("html",
     '<meta name="slidown-theme-selection" content="' .. effective .. '">')}))
+  if has_chrome then
+    headers:insert(pandoc.MetaBlocks({pandoc.RawBlock("html", slidown_chrome_style)}))
+  end
   meta["header-includes"] = headers
   return meta
 end

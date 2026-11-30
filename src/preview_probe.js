@@ -17,8 +17,49 @@
     return r.width > 0 && r.height > 0 && r.left >= -1 && r.right <= innerWidth + 1 &&
       r.top >= -1 && r.bottom <= innerHeight + 1;
   };
+  // Visibility alone misses an unstyled clone: all three cells may be
+  // stacked vertically and both bands may be at the top. Check geometry.
+  const rect = el => el && el.getBoundingClientRect();
+  const frameRect = rect(screen);
+  const headerRect = rect(header), footerRect = rect(footer);
+  const centerX = r => r.left + r.width / 2;
+  const centerY = r => r.top + r.height / 2;
+  const row = band => {
+    if (!band) return false;
+    const cells = ["left", "center", "right"].map(side =>
+      band.querySelector(".slidown-band-" + side));
+    if (cells.some(cell => !cell || !cell.textContent.trim())) return false;
+    const [left, middle, right] = cells.map(rect);
+    const bandRect = rect(band);
+    return getComputedStyle(band).display === "grid" &&
+      getComputedStyle(band).position === "absolute" &&
+      left.width > 0 && middle.width > 0 && right.width > 0 &&
+      centerX(left) < centerX(middle) && centerX(middle) < centerX(right) &&
+      Math.abs(centerX(middle) - centerX(bandRect)) <= 2 &&
+      Math.abs(centerY(left) - centerY(middle)) <= 2 &&
+      Math.abs(centerY(right) - centerY(middle)) <= 2 &&
+      left.right <= middle.left + 1 && middle.right <= right.left + 1;
+  };
+  const logoRect = rect(logo);
+  const logoCell = logo && rect(logo.closest(".slidown-band-cell"));
+  const scale = frameRect && screen.offsetWidth ? frameRect.width / screen.offsetWidth : 0;
+  const maxLogoHeight = header ? Math.min(44, Number(header.dataset.size) * 1.45) : 0;
+  const positioned = Boolean(frameRect && headerRect && footerRect &&
+    headerRect.top >= frameRect.top - 1 &&
+    headerRect.top <= frameRect.top + frameRect.height * 0.15 &&
+    footerRect.bottom <= frameRect.bottom + 1 &&
+    footerRect.bottom >= frameRect.bottom - frameRect.height * 0.15 &&
+    headerRect.bottom < footerRect.top);
+  const sizedLogo = Boolean(logoRect && logoCell && scale > 0 &&
+    logoRect.height <= maxLogoHeight * scale + 1 &&
+    logoRect.width <= logoCell.width * 0.55 + 1 &&
+    logoRect.width < logo.naturalWidth * scale);
   return {
     ready: true, scroll: Reveal.isScrollView(),
+    layout: positioned && row(header) && row(footer) && sizedLogo,
+    geometry: { positioned, headerRow: row(header), footerRow: row(footer), sizedLogo,
+      cssInHead: Boolean(document.head.querySelector("#slidown-chrome-style")),
+      logoNatural: logo && [logo.naturalWidth, logo.naturalHeight] },
     background: getComputedStyle(document.body).backgroundColor,
     header: visible(header) && header.textContent.includes("HEADERMARK"),
     footer: visible(footer) && footer.textContent.includes("FOOTERMARK 1/2"),

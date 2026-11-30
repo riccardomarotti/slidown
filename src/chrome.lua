@@ -105,4 +105,5 @@ function slidown_chrome(meta, saved, theme_root)
   -- already specified by the author.
   local margin = tonumber(text(meta.margin)) or 0
   meta.margin = pandoc.MetaString(tostring(math.max(margin, 0.22)))
+  return true
 end

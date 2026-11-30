@@ -241,11 +241,15 @@ mod screen_tests {
         let library = themes::Library::new(temp.path().join("themes"));
         library.ensure_directory().unwrap();
         fs::write(library.root().join("logo.svg"),
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><rect width="80" height="20" fill="blue"/></svg>"#).unwrap();
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="800"><rect width="1600" height="800" fill="blue"/></svg>"#).unwrap();
         let source = temp.path().join("deck.md");
         fs::write(&source, "# First\n\nHello.\n\n# Second\n\nWorld.\n").unwrap();
         let mut draft = Draft::new("night");
         draft.chrome.header.left = "HEADERMARK".into();
+        draft.chrome.header.center = "CENTER".into();
+        draft.chrome.header.right = "RIGHT".into();
+        draft.chrome.footer.left = "LEFT".into();
+        draft.chrome.footer.center = "CENTER".into();
         draft.chrome.header.logo = "logo.svg".into();
         draft.chrome.footer.right = "FOOTERMARK {slide}/{total}".into();
         let html = render::generate_theme_preview(&source, &draft.css().unwrap(), &library).unwrap().html;
@@ -271,7 +275,7 @@ mod screen_tests {
             if let Ok(result) = cdp.call("Runtime.evaluate",
                 json!({"expression":expression,"returnByValue":true}), session) {
                 observed = result["result"]["value"].clone();
-                if observed["header"] == true && observed["footer"] == true && observed["logo"] == true {
+                if observed["header"] == true && observed["footer"] == true && observed["logo"] == true && observed["layout"] == true {
                     break;
                 }
             }
@@ -279,7 +283,7 @@ mod screen_tests {
         }
         assert_eq!(observed["background"], "rgb(17, 17, 17)", "{observed}");
         assert_eq!(observed["scroll"], false, "{observed}");
-        for key in ["header", "footer", "logo"] {
+        for key in ["header", "footer", "logo", "layout"] {
             assert_eq!(observed[key], true, "{observed}");
         }
         let changed = cdp.call("Runtime.evaluate", json!({

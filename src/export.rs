@@ -188,5 +188,29 @@ mod tests {
         assert!(text.contains("FOOTERMARK 1/3"), "{text}");
         assert!(text.contains("FOOTERMARK 2/3"), "{text}");
         assert!(!text.contains("FOOTERMARK 3/3"), "{text}");
+
+        // Verify printed positions too, not just presence in extracted text.
+        let bbox = Command::new("pdftotext").arg("-bbox").arg(&target).arg("-").output().unwrap();
+        assert!(bbox.status.success());
+        let html = scraper::Html::parse_document(&String::from_utf8_lossy(&bbox.stdout));
+        let pages = scraper::Selector::parse("page").unwrap();
+        let words = scraper::Selector::parse("word").unwrap();
+        let mut positioned = 0;
+        for page in html.select(&pages) {
+            let height: f64 = page.value().attr("height").unwrap().parse().unwrap();
+            for word in page.select(&words) {
+                let label = word.text().collect::<String>();
+                if label == "HEADERMARK" || label == "FOOTERMARK" {
+                    let y: f64 = word.value().attr("ymin").unwrap().parse().unwrap();
+                    if label == "HEADERMARK" {
+                        assert!(y < height * 0.2, "header at {y} / {height}");
+                    } else {
+                        assert!(y > height * 0.8, "footer at {y} / {height}");
+                    }
+                    positioned += 1;
+                }
+            }
+        }
+        assert_eq!(positioned, 4, "Expected four printed band markers");
     }
 }

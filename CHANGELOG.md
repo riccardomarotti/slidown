@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Fixed
+- Inject recurring-band CSS through Pandoc header-includes instead of matching a closing head tag inside the embedded Reveal Notes plugin.
+- Constrain oversized logos and verify horizontal alignment and top/bottom placement in real WebKit, Chromium and PDF rendering tests.
 - Explicit theme selections override document-level CSS and recurring bands; Document (YAML) restores authored settings.
 - Reload the live WebView after Save & Apply, even for the already-selected theme.
 - Suggest unused names for new custom themes and ask for confirmation before replacing another existing theme.

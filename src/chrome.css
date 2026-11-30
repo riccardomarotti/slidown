@@ -38,8 +38,8 @@ html.reveal-print .slidown-chrome-screen {
   color: var(--slidown-color, var(--r-main-color, #222));
   text-align: left;
 }
-.reveal .slidown-header { top: 8px; }
-.reveal .slidown-footer { bottom: 8px; }
+.reveal .slidown-header { top: 8px; bottom: auto; }
+.reveal .slidown-footer { top: auto; bottom: 8px; }
 .reveal .slidown-header[data-separator="true"] { border-bottom: 1px solid currentColor; }
 .reveal .slidown-footer[data-separator="true"] { border-top: 1px solid currentColor; }
 .reveal .slidown-band-cell {
@@ -47,11 +47,13 @@ html.reveal-print .slidown-chrome-screen {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  align-self: center;
 }
 .reveal .slidown-band-left { justify-content: flex-start; }
 .reveal .slidown-band-center { justify-content: center; text-align: center; }
 .reveal .slidown-band-right { justify-content: flex-end; text-align: right; }
 .reveal .slidown-band-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -59,10 +61,11 @@ html.reveal-print .slidown-chrome-screen {
 .reveal .slidown-band-logo {
   display: block;
   flex: 0 1 auto;
+  min-width: 0;
   object-fit: contain;
   width: auto;
   max-width: 55%;
-  height: calc(var(--slidown-size, 18px) * 1.45);
+  height: min(44px, calc(var(--slidown-size, 18px) * 1.45));
   max-height: 44px;
   margin: 0;
   padding: 0;

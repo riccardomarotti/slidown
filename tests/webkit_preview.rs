@@ -47,7 +47,7 @@ fn main() {
     let library = themes::Library::new(dir.path().join("themes"));
     library.ensure_directory().unwrap();
     fs::write(library.root().join("logo.svg"),
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><rect width="80" height="20" fill="blue"/></svg>"#).unwrap();
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="800"><rect width="1600" height="800" fill="blue"/></svg>"#).unwrap();
     let source = dir.path().join("sample.md");
     fs::write(dir.path().join("document.css"), ":root { --r-background-color: #abcdef; }").unwrap();
     fs::write(&source, "---\ntheme: white\ncss: document.css\nslidown:\n  footer:\n    left: Document footer\n---\n\n# First\n\nHello.\n\n# Second\n\nWorld.\n").unwrap();
@@ -57,6 +57,10 @@ fn main() {
     window.present();
     let mut draft = Draft::new("white");
     draft.chrome.header.left = "HEADERMARK".into();
+        draft.chrome.header.center = "CENTER".into();
+        draft.chrome.header.right = "RIGHT".into();
+        draft.chrome.footer.left = "LEFT".into();
+        draft.chrome.footer.center = "CENTER".into();
     draft.chrome.header.logo = "logo.svg".into();
     draft.chrome.footer.right = "FOOTERMARK {slide}/{total}".into();
     let mut previous = None::<String>;
@@ -76,14 +80,14 @@ fn main() {
             if let Ok(value) = inspect(&web).map_err(|error| { last_error = error; }) {
                 observed = value;
                 if observed["header"] == true && observed["footer"] == true &&
-                    observed["logo"] == true && observed["background"] == background &&
+                    observed["logo"] == true && observed["layout"] == true && observed["background"] == background &&
                     observed["scroll"] == false { break; }
             }
             spin_until(Instant::now() + Duration::from_millis(100), || false);
         }
         assert_eq!(observed["background"], background, "{base}: {observed}; {last_error}");
         assert_eq!(observed["scroll"], false, "{base}: {observed}");
-        for key in ["header", "footer", "logo"] {
+        for key in ["header", "footer", "logo", "layout"] {
             assert_eq!(observed[key], true, "{base}: {observed}; {last_error}");
         }
         println!("{base}: background, header, footer and logo verified");

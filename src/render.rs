@@ -90,6 +90,13 @@ fn generate_internal(path: &Path, theme: &str, library: Option<&themes::Library>
     }
     let mut filter = tempfile::Builder::new().suffix(".lua").tempfile()
         .map_err(|e| format!("Could not create theme filter: {e}"))?;
+    // Put the recurring-band stylesheet into Pandoc's actual header-includes.
+    // Embedded Reveal plugins (especially Notes) contain their own literal
+    // </head> inside JavaScript strings. Searching the output for the last
+    // closing head tag therefore does not reliably locate the document head.
+    filter.write_all(b"local slidown_chrome_style = [=[<style id=\"slidown-chrome-style\">\n").map_err(|e| e.to_string())?;
+    filter.write_all(include_bytes!("chrome.css")).map_err(|e| e.to_string())?;
+    filter.write_all(b"\n</style>]=]\n").map_err(|e| e.to_string())?;
     filter.write_all(include_bytes!("chrome.lua")).map_err(|e| e.to_string())?;
     filter.write_all(b"\n").map_err(|e| e.to_string())?;
     filter.write_all(include_bytes!("theme.lua")).map_err(|e| e.to_string())?;
@@ -131,9 +138,6 @@ fn generate_internal(path: &Path, theme: &str, library: Option<&themes::Library>
         html.insert_str(index, "\n        scrollActivationWidth: 0,");
     }
     if has_chrome {
-        if let Some(index) = html.rfind("</head>") {
-            html.insert_str(index, &format!("<style>\n{}\n</style>\n", include_str!("chrome.css")));
-        }
         if let Some(index) = html.rfind("</body>") {
             html.insert_str(index, &format!("<script>\n{}\n</script>\n", include_str!("chrome.js")));
         }
@@ -286,6 +290,11 @@ mod tests {
         let rendered = generate(&input, themes::DOCUMENT).unwrap();
         let doc = scraper::Html::parse_document(&rendered.html);
         let sel = |s: &str| scraper::Selector::parse(s).unwrap();
+        let style = doc.select(&sel("head > style#slidown-chrome-style")).next()
+            .expect("Band stylesheet must be in the document head, not inside an embedded plugin script");
+        let css = style.text().collect::<String>();
+        assert!(css.contains("grid-template-columns"));
+        assert!(css.contains(".slidown-footer { top: auto; bottom: 8px; }"));
         let root = doc.select(&sel("#slidown-chrome-config")).next().unwrap();
         assert_eq!(root.value().attr("data-title"), Some("Product"));
         assert!(root.text().collect::<String>().contains("R&D <Company>"), "{}", root.html());
